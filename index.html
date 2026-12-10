@@ -330,7 +330,7 @@ const EXTRA_CAST=[
  {hid:'karen',name:'華恋',type:'kind',base:85,special:'talk',bio:'素直で一生懸命な新人',line:'がんばるから、ちゃんと見ててね。',
   look:{cut:'long',fringe:'round',hair:'#c98a86',light:'#f3c4bd',dress:'#f0cddc',accessory:'earring',skin:'#f5cdb3',build:.94,shade:'#9e6454',tie:'#ffffff'}},
  {hid:'yusuke',name:'山本裕典',type:'prince',base:93,special:'w',bio:'全ステージに必ず出演するゲスト',line:'舞台の続きを、君の隣で演じよう。',
-  look:{cut:'part',fringe:'sweep',hair:'#3b2a26',light:'#7a5a4c',dress:'#18181f',accessory:'brooch',skin:'#edc3a4',build:1.04,shade:'#9e6454',tie:'#8c2f45',beard:true}},
+  look:{cut:'part',fringe:'sweep',hair:'#2b2320',light:'#6a5246',dress:'#18181f',accessory:null,skin:'#eec4a6',build:1.04,shade:'#9e6454',tie:'#8c2f45',waves:true,brows:true,cross:true}},
  {hid:'kaito',name:'カイト',type:'flashy',base:80,special:'q',bio:'体当たりの盛り上げ担当',line:'とりあえず乾杯だ、細かいのは後で！',
   look:{cut:'wolf',fringe:'lift',hair:'#d98a3d',light:'#f6c47a',dress:'#2b6f78',accessory:'earring',skin:'#e8b894',build:1.03,shade:'#9e6454',tie:'#f2f2f2'}}
 ].map(host=>({...host,home:-1}));
@@ -1999,6 +1999,50 @@ function hostHair(l,hy,line){
  }
  poly(fringes[l.fringe].map(([x,y])=>[x,y+hy]),null,l.light,2.5,false);
 }
+// 山本裕典専用: 毛量のある、ゆるく波打つミディアムヘア（後ろ側）
+function waveHairBack(l,hy,line){
+ g.beginPath();
+ g.moveTo(-22,hy+12);
+ g.quadraticCurveTo(-27,hy+4,-25.5,hy-5);
+ g.quadraticCurveTo(-28,hy-12,-24,hy-17);
+ g.quadraticCurveTo(-26,hy-23,-20,hy-25);
+ g.quadraticCurveTo(-17,hy-31,-10,hy-30);
+ g.quadraticCurveTo(-5,hy-35,1,hy-32);
+ g.quadraticCurveTo(7,hy-35,12,hy-30);
+ g.quadraticCurveTo(19,hy-30,21,hy-25);
+ g.quadraticCurveTo(27,hy-22,25,hy-16);
+ g.quadraticCurveTo(28,hy-10,25.5,hy-4);
+ g.quadraticCurveTo(27,hy+5,22,hy+12);
+ g.lineTo(17,hy+6); g.lineTo(16,hy-8); g.lineTo(-16,hy-8); g.lineTo(-17,hy+6);
+ g.closePath(); fillShape(l.hair,line,1.4);
+}
+// 山本裕典専用: ふんわり分けた前髪（前側）
+function waveHairFront(l,hy,line){
+ g.beginPath();
+ g.moveTo(-22,hy-2);
+ g.quadraticCurveTo(-26,hy-12,-22,hy-19);
+ g.quadraticCurveTo(-24,hy-26,-17,hy-27);
+ g.quadraticCurveTo(-14,hy-32,-7,hy-30.5);
+ g.quadraticCurveTo(-2,hy-35,4,hy-31.5);
+ g.quadraticCurveTo(10,hy-34,14,hy-29);
+ g.quadraticCurveTo(21,hy-29,22,hy-23);
+ g.quadraticCurveTo(27,hy-19,24.5,hy-12);
+ g.quadraticCurveTo(26,hy-6,23,hy-1);
+ g.quadraticCurveTo(20,hy-4,18,hy-7);
+ g.quadraticCurveTo(15,hy-6,12.5,hy-9.5);
+ g.quadraticCurveTo(9,hy-12,6,hy-14.5);
+ g.quadraticCurveTo(3.5,hy-17,1.5,hy-20);
+ g.quadraticCurveTo(-0.5,hy-17,-3,hy-14.5);
+ g.quadraticCurveTo(-6.5,hy-12,-10,hy-9);
+ g.quadraticCurveTo(-13,hy-6,-16,hy-3);
+ g.quadraticCurveTo(-18,hy-0.5,-20.5,hy+3);
+ g.quadraticCurveTo(-21.5,hy+0.5,-22,hy-2);
+ g.closePath(); fillShape(l.hair,line,1.3);
+ // ツヤ（毛束の流れ）
+ g.beginPath(); g.moveTo(-16,hy-19); g.quadraticCurveTo(-11,hy-26,-4,hy-28.5); fillShape(null,l.light,2.2);
+ g.beginPath(); g.moveTo(8,hy-27); g.quadraticCurveTo(14,hy-25,18,hy-19); fillShape(null,l.light,2);
+ g.beginPath(); g.moveTo(-13,hy-8); g.quadraticCurveTo(-9,hy-11.5,-5.5,hy-14.5); fillShape(null,l.light,1.5);
+}
 function hostAccessory(l,hy,head){
  const gold='#ffdc8c';
  if(l.accessory==='earring'){ell(21,hy+10,3.5,5,null,gold,2.7);return;}
@@ -2045,6 +2089,17 @@ function drawExtras(l, hy, o) {
     poly([[-7, y - 4], [0, y + 5], [7, y - 4]], null, metal, 1.4, false);
     ell(0, y + 7, 2.6, 3.2, l.shirt?metal:'#f4f6ff', l.shirt?'#a6744c':'#9a9ab0', 1);
   }
+  // 眉（山本裕典: まっすぐめの濃い眉）
+  if (l.brows) {
+    poly([[-12.5, hy - 4.2], [-8, hy - 5.6], [-3.8, hy - 4.6]], null, '#3a2a28', 1.5, false);
+    poly([[3.8, hy - 4.6], [8, hy - 5.6], [12.5, hy - 4.2]], null, '#3a2a28', 1.5, false);
+  }
+  // 小さなクロスピアス
+  if (l.cross) {
+    const ex = 20.5, ey = hy + 7;
+    poly([[ex, ey - 1], [ex, ey + 4]], null, '#d8d8e4', 1.2, false);
+    poly([[ex - 1.6, ey + 0.6], [ex + 1.6, ey + 0.6]], null, '#d8d8e4', 1.2, false);
+  }
   // 薄い無精ひげ
   if (l.beard) {
     g.save();
@@ -2072,7 +2127,8 @@ function person(x,y,l,{male=false,scale=1,step=0,walking=false,face=1,head=false
   g.bezierCurveTo(20,hy+21,31,hy+13,23,hy-13);
   g.closePath();fillShape(l.hair,line,1.4);
  }
- if(l.cut)poly(hairCuts[l.cut].map(([x,y])=>[x,hy+y]),l.hair,line,1.4);
+ if(l.waves)waveHairBack(l,hy,line);
+ else if(l.cut)poly(hairCuts[l.cut].map(([x,y])=>[x,hy+y]),l.hair,line,1.4);
  if(!head){
   const foot=seated?-9:0;
   poly([[-10,-25],[seated?-15:-8+swing,foot-4]],null,male?'#312942':l.skin,9,false);
@@ -2103,7 +2159,8 @@ function person(x,y,l,{male=false,scale=1,step=0,walking=false,face=1,head=false
  }
  ell(-19,hy+3,5,7,l.skin,l.shade,1);ell(19,hy+3,5,7,l.skin,l.shade,1);
  ell(0,hy,21,24,l.skin,line,1.5);
- if(l.cut){
+ if(l.waves)waveHairFront(l,hy,line);
+ else if(l.cut){
   const top=hairCuts[l.cut].slice(0,l.cut==='part'?8:l.cut==='slick'||l.cut==='crop'?7:8);
   poly([...top,[15,-11],[-14,-11]].map(([x,y])=>[x,hy+y]),l.hair,line,1.3);
   hostHair(l,hy,line);
