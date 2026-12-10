@@ -1,0 +1,155 @@
+/* lobby.js — HHCLobby: DOM overlay (not canvas) for creating / joining a 4-digit room.  Designed for 844x390 landscape.
+ *
+ *   HHCLobby.open({
+ *     netOpts: {...},                       // passed to HHCNet.Net (broker override for tests)
+ *     name: '森光斗',                        // shown to the other player
+ *     onConnected(net, role) {},            // both sides, once linked -> create HHCCoop.Session here
+ *     onHostStart(net) {},                  // host pressed 「はじめる」 -> call session.startGame(cfg) and start the stage
+ *     onGuestStart(cfg) {},                 // guest received 'start' (lobby closes itself)
+ *     onSolo() {},  onCancel() {},          // 「ひとりで遊ぶ」 / 戻る
+ *   })  -> { close(), net }
+ *   HHCLobby.badge(net)                     // tiny always-on status chip: ping + connection state (returns {el, destroy})
+ *   HHCLobby.roomFromURL()                  // '1234' from ?room=1234 (share link) or null
+ */
+(function (root) {
+  'use strict';
+  const CSS = `
+.hhc-lobby{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(33,23,45,.86);font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;color:#4b2d43;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.hhc-lobby *{box-sizing:border-box}
+.hhc-lobby .panel{width:min(780px,96vw);max-height:94vh;background:#fff8ed;border:3px solid #e3c19a;border-radius:22px;padding:14px 20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.hhc-lobby h1{margin:0;font-size:22px;text-align:center;color:#e97699;letter-spacing:.04em}
+.hhc-lobby p{margin:0;font-size:14px;text-align:center;color:#78586d}
+.hhc-lobby .row{display:flex;gap:12px;justify-content:center;align-items:stretch}
+.hhc-lobby button{font:inherit;font-weight:800;font-size:18px;min-height:52px;min-width:120px;padding:8px 18px;border-radius:16px;border:2px solid #e3c19a;background:#fff;color:#4b2d43;cursor:pointer}
+.hhc-lobby button:active{transform:translateY(1px)}
+.hhc-lobby button.pri{background:#e97699;border-color:#d4577e;color:#fff}
+.hhc-lobby button.mint{background:#53b99b;border-color:#3b9a7e;color:#fff}
+.hhc-lobby button.big{flex:1;min-height:92px;font-size:22px}
+.hhc-lobby button[disabled]{opacity:.45}
+.hhc-lobby .code{font-size:64px;font-weight:900;letter-spacing:.18em;text-align:center;color:#4b2d43;background:#fff;border:3px dashed #e97699;border-radius:18px;padding:2px 16px;font-variant-numeric:tabular-nums}
+.hhc-lobby .keys{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.hhc-lobby .keys button{min-width:0;min-height:48px;font-size:22px}
+.hhc-lobby .msg{min-height:20px;font-size:14px;text-align:center;font-weight:700}
+.hhc-lobby .msg.err{color:#d2455f}.hhc-lobby .msg.ok{color:#2f9a7b}
+.hhc-lobby .who{display:flex;gap:10px;justify-content:center;font-weight:800}
+.hhc-lobby .chip{padding:6px 12px;border-radius:999px;background:#fff;border:2px solid #e3c19a;font-size:15px}
+.hhc-lobby .p1{border-color:#e9b746}.hhc-lobby .p2{border-color:#53b99b}
+.hhc-badge{position:fixed;right:6px;top:6px;z-index:9998;font:700 11px/1 system-ui,sans-serif;padding:4px 8px;border-radius:999px;background:rgba(33,23,45,.72);color:#fff;pointer-events:none}
+.hhc-badge i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#888}
+.hhc-badge.good i{background:#53e0a8}.hhc-badge.mid i{background:#f4ce58}.hhc-badge.bad i{background:#ed7a7c}
+`;
+  function css() { if (document.getElementById('hhc-lobby-css')) return; const s = document.createElement('style'); s.id = 'hhc-lobby-css'; s.textContent = CSS; document.head.appendChild(s); }
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const roomFromURL = () => { const m = /[?&]room=(\d{4})(?:&|$)/.exec(location.search); return m ? m[1] : null; };
+
+  function open(o = {}) {
+    css();
+    const root_ = el('div', 'hhc-lobby'), panel = el('div', 'panel'); root_.appendChild(panel); (o.mount || document.body).appendChild(root_);
+    let net = null, closed = false;
+    const done = () => { closed = true; root_.remove(); };
+    const clear = () => { panel.textContent = ''; };
+    const btn = (label, cls, fn) => { const b = el('button', cls, label); b.addEventListener('click', fn); return b; };
+    const fresh = () => {
+      if (net) { try { net.close(); } catch (e) {} }
+      const N = root.HHCNet;
+      net = new N.Net(Object.assign({ name: o.name || '' }, o.netOpts || {}));
+      net.on('error', e => setMsg(e.message, 'err'));
+      net.on('latency', ms => { const p = panel.querySelector('[data-ping]'); if (p) p.textContent = ms + 'ms'; });
+      return net;
+    };
+    let msgEl = null; const setMsg = (t, cls) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg ' + (cls || ''); } };
+
+    function menu() {
+      clear(); panel.appendChild(el('h1', '', '2人プレイ（オンライン）'));
+      panel.appendChild(el('p', '', '同じお店を2人のオーナーで一緒に回そう。部屋コード4けたでつながります。'));
+      const row = el('div', 'row');
+      row.append(btn('部屋をつくる\n（ホスト）', 'big pri', hostRoom), btn('部屋に入る\n（ゲスト）', 'big mint', joinScreen));
+      row.querySelectorAll('button').forEach(b => b.style.whiteSpace = 'pre-line');
+      panel.appendChild(row);
+      msgEl = el('div', 'msg'); panel.appendChild(msgEl);
+      panel.appendChild(el('div', 'row')).append(btn('ひとりで遊ぶ', '', () => { done(); o.onSolo && o.onSolo(); }));
+    }
+    async function hostRoom() {
+      clear(); fresh(); panel.appendChild(el('h1', '', '部屋をつくっています…'));
+      msgEl = el('div', 'msg'); panel.appendChild(msgEl);
+      const cancel = btn('やめる', '', () => { net.close(); menu(); }); panel.appendChild(el('div', 'row')).appendChild(cancel);
+      net.on('open', () => connected('host'));
+      try {
+        const code = await net.createRoom();
+        clear(); panel.appendChild(el('h1', '', 'この番号を相手に伝えてね'));
+        panel.appendChild(el('div', 'code', code));
+        panel.appendChild(el('p', '', '相手が入るのを待っています…'));
+        msgEl = el('div', 'msg'); panel.appendChild(msgEl);
+        const row = el('div', 'row');
+        const link = location.origin + location.pathname + '?room=' + code;
+        row.append(btn('リンクをコピー', '', async () => { try { if (navigator.share) await navigator.share({ title: 'ハッピーホストクラブ', text: '一緒に遊ぼう！部屋コード ' + code, url: link }); else { await navigator.clipboard.writeText(link); setMsg('コピーしました', 'ok'); } } catch (e) { setMsg(link); } }),
+          btn('やめる', '', () => { net.close(); menu(); }));
+        panel.appendChild(row);
+      } catch (e) { /* error event shows message */ clear(); panel.appendChild(el('h1', '', '部屋をつくれませんでした')); msgEl = el('div', 'msg err', (e && e.message) || ''); panel.appendChild(msgEl); panel.appendChild(el('div', 'row')).appendChild(btn('もどる', '', menu)); }
+    }
+    function joinScreen(pre) {
+      clear(); panel.appendChild(el('h1', '', '部屋コードを入力'));
+      let val = typeof pre === 'string' ? pre : '';
+      const disp = el('div', 'code'); const render = () => { disp.textContent = (val + '····').slice(0, 4).split('').join(' '); go.disabled = val.length !== 4; };
+      panel.appendChild(disp);
+      const keys = el('div', 'keys');
+      const add = d => () => { if (val.length < 4) { val += d; render(); } };
+      for (const d of '1234567890') keys.appendChild(btn(d, '', add(d)));
+      panel.appendChild(keys);
+      msgEl = el('div', 'msg'); panel.appendChild(msgEl);
+      const row = el('div', 'row');
+      const go = btn('入る', 'mint', async () => {
+        go.disabled = true; setMsg('つなげています…');
+        fresh(); net.on('open', () => connected('guest'));
+        try { await net.joinRoom(val); } catch (e) { render(); }
+      });
+      row.append(btn('⌫', '', () => { val = val.slice(0, -1); render(); }), go, btn('もどる', '', menu));
+      panel.appendChild(row); render();
+      if (val.length === 4) go.click();
+    }
+    function connected(role) {
+      if (closed) return;
+      clear(); panel.appendChild(el('h1', '', 'つながりました！'));
+      const who = el('div', 'who');
+      who.append(el('span', 'chip p1', '🟡 オーナー1（ホスト）'), el('span', 'chip p2', '🟢 オーナー2（ゲスト）'));
+      panel.appendChild(who);
+      const ping = el('p', '', '通信: '); const pv = el('b', ''); pv.setAttribute('data-ping', ''); pv.textContent = '…'; ping.appendChild(pv); panel.appendChild(ping);
+      msgEl = el('div', 'msg'); panel.appendChild(msgEl);
+      o.onConnected && o.onConnected(net, role);
+      if (role === 'host') {
+        const row = el('div', 'row'); row.append(btn('はじめる', 'pri', () => { done(); o.onHostStart && o.onHostStart(net); }), btn('やめる', '', () => { net.close(); menu(); }));
+        panel.appendChild(row);
+      } else {
+        panel.appendChild(el('p', '', 'ホストが始めるのを待っています…'));
+        net.on('msg', d => { if (d.k === 'start' && !closed) { done(); o.onGuestStart && o.onGuestStart(d.cfg); } });
+        panel.appendChild(el('div', 'row')).appendChild(btn('やめる', '', () => { net.close(); menu(); }));
+      }
+      net.on('peer-left', () => { if (!closed) { setMsg('相手が退出しました', 'err'); } });
+    }
+    const pre = o.room || roomFromURL();
+    if (pre) joinScreen(pre); else menu();
+    return { close: done, get net() { return net; } };
+  }
+
+  /** Always-on connection chip.  net.status + latency. */
+  function badge(net, mount) {
+    css();
+    const b = el('div', 'hhc-badge'); b.append(el('i'), el('span', '', ''));
+    (mount || document.body).appendChild(b);
+    const upd = () => {
+      const ms = net.latency == null ? null : Math.round(net.latency);
+      let cls = 'bad', t = '';
+      switch (net.status) {
+        case 'connected': cls = ms == null ? 'mid' : ms < 120 ? 'good' : ms < 300 ? 'mid' : 'bad'; t = '通信中 ' + (ms == null ? '' : ms + 'ms'); break;
+        case 'reconnecting': cls = 'bad'; t = '再接続中…'; break;
+        case 'waiting': cls = 'mid'; t = '相手待ち ' + (net.code || ''); break;
+        default: t = net.status === 'closed' ? '切断' : '接続中…';
+      }
+      b.className = 'hhc-badge ' + cls; b.lastChild.textContent = t;
+    };
+    net.on('status', upd); net.on('latency', upd); upd();
+    return { el: b, destroy() { net.off('status', upd); net.off('latency', upd); b.remove(); } };
+  }
+
+  root.HHCLobby = { open, badge, roomFromURL };
+})(window);
