@@ -647,7 +647,7 @@ const LAYOUT={
   ownerHome:[640,603],staffHomes:[[474,622],[520,622],[778,622]],
   tableHit:[-101,-32,202,96],orderHit:[-108,-106,72,72],approach:{west:[58,71],center:[0,71],east:[-58,71]},seats:{guest:[46,-1],host:[-46,-1],second:[-13,-10]},callStands:[[-75,60],[75,60]],
   wait:{start:[120,613],step:72,hit:[-36,-75,72,96],greet:[0,16],entryY:620,desk:[17,571,60,49]},
-  host:{center:1058,feet:613,step:72,hit:[-36,-78,72,100],pose:-13,scale:.76,nameY:2,statusY:17,bench:[8,63,420,44]},
+  host:{center:1058,feet:613,step:72,hit:[-36,-78,72,100],pose:-13,scale:.76,nameY:2,statusY:17,bench:[8,34,420,26]},
   action:{pause:[1138,0,134,72],hand:[12,644,82,72],slot:[96,644,72,72],
    selection:[320,644,284,72],clear:[608,644,90,72],fetch:[702,644,344,72],queue:[1054,644,72,72]},
   sections:{kitchen:[450,76,380,74],shelf:[450,150,380,74],counter:[450,224,380,74],
@@ -3833,8 +3833,8 @@ function loungeHosts(s){
   const atHome=h.state==='standby'||h.state==='reserved';
   const ready=readyHost(h),care=h.stage==='collapsed'&&!careJob(s,h);
   if(h.state==='walking'&&h.tableTarget)dotted(h.x,h.y,...h.tableTarget,'#268475');
-  if(atHome&&s.selectedHost===h.id)ell(x,y+host.pose-3,30,10,'#ffe9a1','#a76832',2);
-  drawHost(s,h,atHome,atHome?host:null);
+  if(atHome&&s.selectedHost===h.id)ell(x,y-3,30,10,'#ffe9a1','#a76832',2);
+  drawHost(s,h,false,atHome?{...host,pose:0}:null);
   if(!atHome&&!care)continue;
   txt(h.name,x,y+host.nameY,17,palette.ink,900,'center',68);
   const status=h.restUntil?'休憩中':care?'崩れ・介抱':h.state==='reserved'?'出迎え':drunkLabels[h.stage];
@@ -3858,10 +3858,15 @@ function waitingReception(s){
  s.waiting.forEach((b,i)=>{
   const [gx,gy]=waitXY(i);
   if(b.reserved)ell(gx,gy,27,8,'#ffd892','#ab6d3d',2);
-  person(gx,gy,b.look,{scale:.67,face:b.face});
-  if(b.hime)crown(gx,gy-64,.58);
+  // お客様は受付のソファーに座って待つ
+  box(gx-34,gy-58,68,50,'#f3c3d1','#c98b9f',10,2);
+  person(gx,gy-10,b.look,{scale:.6,face:b.face,seated:true});
+  box(gx-34,gy-22,68,18,'#e8a9bc','#c98b9f',6,2);
+  box(gx-38,gy-26,7,26,'#f3c3d1','#c98b9f',3,1.5);
+  box(gx+31,gy-26,7,26,'#f3c3d1','#c98b9f',3,1.5);
+  if(b.hime)crown(gx,gy-62,.55);
   const patience=b.patience/b.maxPatience;
-  gauge(gx-28,gy+8,56,8,patience,patience<.25?'#cf4762':'#54a58d');
+  gauge(gx-22,gy-64,44,5,patience,patience<.25?'#cf4762':'#54a58d');
   if(!b.reserved)hit('guest-'+b.id,...translated(wait.hit,gx,gy),()=>greet(s,b),['hall-guest-'+b.id]);
  });
 }
