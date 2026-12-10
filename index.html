@@ -23,10 +23,10 @@ const districts=[
   lines:{welcome:'よう来てくれたなあ！',t:'おもろい話、聞かせてや'}},
  {name:'錦',area:'名古屋・錦三',shop:'クラブ 金絹の間',staff:'珠緒',
   stages:['錦三丁目','住吉町','栄','久屋大通','伏見通','女子大小路'],
-  lines:{welcome:'よぉ来てちょうだゃあたね',t:'ゆっくりしてってちょうだいね'}},
+  lines:{welcome:'よう来てくれたねえ',t:'ゆっくりしてってちょうよ'}},
  {name:'中洲',area:'福岡',shop:'クラブ 灯舟',staff:'小波',
   stages:['中洲川端','春吉橋','那珂川沿い','清流公園','国体道路','福博であい橋'],
-  lines:{welcome:'来てくれてうれしかっちゃん',t:'今日はどげんやったと？'}}
+  lines:{welcome:'来てくれてうれしか〜',t:'今日はどげんやったと？'}}
 ];
 const districtLabel=i=>districts[i].name+' ・ '+districts[i].shop;
 const drinks={
@@ -39,6 +39,8 @@ const drinks={
 };
 const names={...Object.fromEntries(Object.entries(drinks).map(([key,d])=>[key,d.name])),talk:'トーク'};
 const drunkColors={sober:'#70cfac',tipsy:'#f4ce58',wobbly:'#ed9b4f',drunk:'#ed7a7c',collapsed:'#ad79cd'};
+const drunkLabels={sober:'平常',tipsy:'ほろ酔い',wobbly:'ふらつき',drunk:'泥酔',collapsed:'崩れ'};
+const careRestTime=2;
 const towerRank=18,towerSpecialRank=22;
 const types={
  cool:{name:'クール',icon:'◆',color:'#477aab'},
@@ -190,6 +192,10 @@ function beginShift(cfg){
  state.result=null;screen('play');arrive(state.shift);
 }
 function notify(s,text){s.notice={text,until:s.elapsed+2.5};}
+function trayNotice(s,text,detail=''){
+ s.notice={text:detail?text+'。'+detail:text,until:s.elapsed+2.5,tray:true};
+ s.trayNotice={text,detail,until:s.notice.until};
+}
 function effect(s,text,x,y,coin=false){s.effects.push({text,x,y,coin,at:s.elapsed});}
 function ramp(s){return s.cfg.endless?Math.floor(s.elapsed/45):0;}
 function waitXY(i){return [318+(i%2)*91,346+Math.floor(i/2)*86];}
@@ -248,7 +254,7 @@ function stationTap(s,key){
  const o=s.owner,planned=[o.job,...o.queue].filter(j=>j?.kind==='pour').length;
  if(s.tray.length+planned>=s.trayCapacity){
   s.trayFullUntil=s.elapsed+.3;
-  notify(s,'トレイがいっぱいです。グラスを２回タップして下げられます。');
+  trayNotice(s,'トレイがいっぱいです','グラスを２回タップして下げる');
   beep(245);beep(196,.075,.08);return;
  }
  if(s.stationHint===key)s.stationHint=null;
@@ -408,13 +414,15 @@ function advanceJob(s,dt){
 function complete(s,j){
  const t=j.table;
  if(j.kind==='pour'){
-  s.tray.push(j.key);effect(s,'トレイに追加',s.owner.x,s.owner.y-75);beep(820);
+  s.tray.push(j.key);
+  if(!(s.trayNotice?.detail&&s.trayNotice.until>s.elapsed))trayNotice(s,'トレイに追加');
+  beep(820);
 
   return;
  }
  if(j.kind==='care'){
-  if(j.host.stage==='collapsed'){setDrunk(s,j.host,.42);j.host.restUntil=s.elapsed+2;}
-  effect(s,'お水でひと息',j.host.x,j.host.y-63);beep(650);return;
+  if(j.host.stage==='collapsed'){setDrunk(s,j.host,.42);j.host.restUntil=s.elapsed+careRestTime;}
+  beep(650);return;
  }
  t.pending=null;
  if(j.kind==='wipe'){t.phase='free';return;}
@@ -467,11 +475,11 @@ function update(s,dt){
  if(s.intro&&s.elapsed>=s.intro.until)s.intro=null;
  if(!s.cfg.endless&&s.elapsed>=s.cfg.time){finishShift();return;}
  for(const h of s.hosts){
-  if(h.restUntil&&s.elapsed>=h.restUntil){h.restUntil=0;h.readyUntil=s.elapsed+2;}
+  if(h.restUntil&&s.elapsed>=h.restUntil){h.restUntil=0;h.readyUntil=s.elapsed+3;}
   const recovery=1+.20*state.save.crew.recovery+.12*state.save.city[s.cfg.city].train;
   if(h.stage==='collapsed'){
    h.collapsedLeft=Math.max(0,h.collapsedLeft-dt*recovery);
-   if(!h.collapsedLeft)setDrunk(s,h,.54);
+   if(!h.collapsedLeft){setDrunk(s,h,.54);h.readyUntil=s.elapsed+3;}
    continue;
   }
   if(h.state==='returning'&&move(h,h.home,215*hostPace(h),dt))h.state='standby';
@@ -498,13 +506,6 @@ function update(s,dt){
    if(o.status==='upcoming'&&b.talk>=(i===0?.14:b.orders[0].status==='served'?.40:.54))o.status='open';
   });
   const order=b.orders.find(o=>o.status==='open');
-  if(order&&drinks[order.key].step&&s.tray.includes(order.key)){
-   const tip={y:'whiskyPour',h:'hotPour',x:'shake'}[order.key];
-   if(!state.save.drinkTips[tip]){
-    s.drinkTip={key:order.key,table:t.id,until:s.elapsed+8};
-    state.save.drinkTips[tip]=true;store();
-   }
-  }
   updateBubble(s,t,order);
   if(b.talk===1){
    t.bubble=null;
@@ -1049,6 +1050,7 @@ function drawHost(s,h,seated=false){
  const inLounge=h.state==='standby'||h.state==='reserved';
  const collapsed=h.stage==='collapsed';
  if(collapsed){
+  if(!careJob(s,h))ell(x,h.y-7,29,13,'#fff3a958','#ffe7a0',3+Math.sin(s.elapsed*8));
   g.save();g.translate(x+24,h.y-6);g.rotate(-Math.PI/2);
   person(0,0,h.look,{male:true,scale:.51,drunk:2,collapsed:true});
   g.restore();
@@ -1060,15 +1062,36 @@ function drawHost(s,h,seated=false){
   person(x,h.y,h.look,{male:true,scale:inLounge?.72:.8,seated,face:h.face,step:h.step,walking:h.moving,
    drunk:unsteady?2:h.stage==='tipsy'?1:0,lean:unsteady?sway*(h.stage==='drunk'?.23:.14):0});
  }
- if(!s.cfg.drunkenness&&!collapsed)return;
- const y=h.y-(collapsed?32:inLounge?77:seated?71:82),color=drunkColors[h.stage];
- gauge(x-24,y,48,6,h.drunk,color);
- const label=collapsed?'介抱待ち':h.restUntil?'休憩中':inLounge&&h.readyUntil>s.elapsed?'復帰可能':
-  {tipsy:'ほろ酔い',wobbly:'ふらつき',drunk:'泥酔'}[h.stage];
- if(label){
-  box(x-30,y-16,60,15,'#fff6eb',color,5,1);
-  txt(label,x,y-8,10,palette.ink,850,'center');
+}
+function careJob(s,h){
+ return [s.owner.job,...s.owner.queue].find(j=>j?.kind==='care'&&j.host===h);
+}
+function hostTag(s,h,x,y,w,compact=false){
+ const stage=h.stage,color=drunkColors[stage],job=careJob(s,h);
+ const needsCare=stage==='collapsed'&&!job;
+ const progress=job?.duration?1-job.remaining/job.duration:
+  h.restUntil?1-(h.restUntil-s.elapsed)/careRestTime:null;
+ const status=progress!==null?(job?.duration?'介抱中':'休憩中'):
+  needsCare?(compact?'介抱タップ':'タップで介抱'):stage==='collapsed'?'介抱待ち':h.readyUntil>s.elapsed?'復帰可能':'';
+ const type=types[h.type];
+ box(x,y,w,compact?51:43,'#302437',needsCare?'#ffe59b':color,8,needsCare?3:1.5);
+ if(compact){
+  txt((s.cfg.prefs?type.icon+' ':'')+h.name,x+w/2,y+10,14,'#fff',850,'center');
+  txt(drunkLabels[stage],x+w/2,y+23,13,color,850,'center');
+ }else{
+  txt(h.name,x+8,y+11,15,'#fff');
+  txt(drunkLabels[stage],x+w-8,y+11,14,color,850,'right');
  }
+ gauge(x+6,y+(compact?31:20),w-12,5,h.drunk,color);
+ if(status){
+  txt(status,x+w/2,y+(compact?42:33),compact?11:13,needsCare?'#ffe59b':'#fff',850,'center');
+  if(progress!==null)gauge(x+6,y+(compact?47:39),w-12,3,progress,'#7ce2c0');
+ }
+ if(needsCare)hit('care-label-'+h.id,x,y,w,compact?51:43,()=>careTap(s,h));
+}
+function darkLabel(x,y,w,h,label,size=16){
+ box(x,y,w,h,'#302437','#fff0db',9,1.5);
+ txt(label,x+w/2,y+h/2,size,'#fff',850,'center');
 }
 function rail(s){
  card(17,83,228,610,'#fff5e8','#d5b4ab',22);
@@ -1094,7 +1117,39 @@ function updateBubble(s,t,order){
  const text=hostTurn?(t.host.stage==='collapsed'?'お水をください…':Math.floor(age/5.6)%2?lines.t:lines.welcome):
   (order?names[order.key]+'をお願いします':'お話できてうれしいな');
  if(t.bubble?.text!==text||t.bubble.hostTurn!==hostTurn)
-  t.bubble={tableId:t.id,text,hostTurn,at:s.elapsed,x:t.x,y:t.y-138};
+  t.bubble={tableId:t.id,text,hostTurn,at:s.elapsed,x:t.x,y:speechY(t)};
+}
+const speechY=t=>t.y+(t.id===2?-101:109);
+const overlaps=([x,y,w,h],[bx,by,bw,bh])=>x<bx+bw&&x+w>bx&&y<by+bh&&y+h>by;
+function speechArt(s,overlays){
+ const blocked=[
+  [0,0,W,231], [17,83,228,610], [245,112,205,337], [450,210,53,66],
+  [266,511,291,169], [1014,80,253,563], [578,648,673,42],
+  [940,517,65,79],
+ ];
+ for(const t of s.tables)blocked.push([t.x-134,t.y-80,268,167]);
+ blocked.push(...overlays);
+ for(const t of s.tables){
+  const b=t.bubble;
+  if(!b)continue;
+  const preferred=speechY(t);
+  const width=226;
+  const candidates=[[t.x,preferred],[t.x,preferred+12],[t.x,preferred-12],
+   [t.x-48,preferred],[t.x+48,preferred],[t.x-80,preferred],[t.x+80,preferred],
+   [t.x,preferred+36],[t.x,preferred-36],[450,483]];
+  for(const [x,y] of candidates){
+   const bounds=[x-width/2-2,y-(t.id===2?15:21),width+4,36];
+   if(blocked.some(rect=>overlaps(bounds,rect)))continue;
+   blocked.push(bounds);
+   b.x=x;b.y=y;
+   const fill=b.hostTurn?'#f5e6f7':'#fff3d9';
+   const pointsUp=t.id!==2,edge=y+(pointsUp?-14:14),tail=x+(b.hostTurn?-70:70);
+   box(x-width/2,y-14,width,28,fill,'#80627a',8,1.5);
+   poly([[tail-5,edge],[tail,edge+(pointsUp?-6:6)],[tail+5,edge]],fill,'#80627a',1);
+   txt(b.text,x,y,16,palette.ink,850,'center');
+   break;
+  }
+ }
 }
 function tableArt(s,t){
  const {x,y,id,phase,guest:b}=t;
@@ -1110,36 +1165,36 @@ function tableArt(s,t){
   served.forEach((order,i)=>icon(order.key,x+(i-.5)*27,y+2,24));
   if(served.some(order=>order.key==='c'))bottle('c',x+43,y-3,.54);
  }
- const order=phase==='talk'?b.orders.find(o=>o.status==='open'):null;
- if(!order){
+ const open=b?.orders.find(o=>o.status==='open');
+ const order=open??b?.orders.findLast(o=>o.status==='served');
+ const occupied=phase==='talk'||phase==='checkout';
+ const rowY=y+44;
+ if(occupied)hostTag(s,t.host,x-129,rowY,106);
+ if(order&&occupied){
+  const active=s.owner.job;
+  const finishing=active?.kind==='deliver'&&active.order===order&&active.duration;
+  const preparing=[active,...s.owner.queue].some(j=>j?.kind==='pour'&&j.key===order.key);
+  const wrong=t.wrongUntil>s.elapsed,dx=wrong?Math.sin((t.wrongUntil-s.elapsed)*90)*4:0;
+  const step=drinks[order.key].step;
+  const status=finishing?'卓で仕上げ':order.status==='served'?(phase==='checkout'?'提供済み ・ 会計':'提供済み'):
+   t.pending==='deliver'?'配達待ち':s.tray.includes(order.key)?(step?(order.key==='x'?'シェイクできます':'卓で注げます'):'配達できます'):
+   preparing?'準備中':'注文受付';
+  const left=x-17+dx,w=146;
+  box(left,rowY,w,43,'#302437',wrong?'#ff9096':'#f5d991',8,1.5);
+  icon(order.key,left+15,rowY+12,20);
+  txt(names[order.key],left+29,rowY+12,15,'#fff');
+  if(wrong)txt('×',left+w-10,rowY+12,16,'#ffb0b4',900,'center');
+  else if(step)txt('卓',left+w-10,rowY+12,12,'#ffe3a0',850,'center');
+  txt(status,left+w/2,rowY+30,14,'#ffe3a0',850,'center');
+  if(finishing)gauge(left+8,rowY+38,w-16,4,1-active.remaining/active.duration,'#e9bc67');
+ }
+ if(!occupied||!order){
   const label={free:(id+1)+'　空き卓',reserved:'案内中',talk:'会話中',checkout:'会計',dirty:'片付け'}[phase];
-  box(x-69,y+44,138,31,'#fff7e9',theme.trim,10);
-  txt(label,x,y+60,16,palette.ink,850,'center');
+  const lx=occupied?x+16:x-69,ly=rowY;
+  box(lx,ly,occupied?105:138,31,'#fff7e9',theme.trim,10);
+  txt(label,lx+(occupied?52:69),ly+16,16,palette.ink,850,'center');
  }
- if(phase==='talk'){
-  const x0=x-92;
-  if(t.bubble){
-   const {text,hostTurn,x:bx,y:by}=t.bubble;
-   const fill=hostTurn?'#f5e6f7':'#fff3d9';
-   box(bx-116,by-15,232,30,fill,'#cbb0bc',9);
-   poly([[bx+(hostTurn?-49:40),by+13],[bx+(hostTurn?-45:46),by+22],[bx+(hostTurn?-37:52),by+13]],fill,'#cbb0bc',1);
-   txt(text,bx,by,15,palette.ink,800,'center');
-  }
-  gauge(x0+23,y-113,138,6,b.talk,'#62b39a');
-  if(order){
-   const wrong=t.wrongUntil>s.elapsed,dx=wrong?Math.sin((t.wrongUntil-s.elapsed)*90)*5:0;
-   const hint=s.drinkTip?.until>s.elapsed&&s.drinkTip.table===t.id&&s.drinkTip.key===order.key&&s.tray.includes(order.key);
-   card(x-81+dx,y+44,162,31,'#fff9dd','#d2a56d',10);
-   icon(order.key,x-62+dx,y+59,23);txt(names[order.key],x-45+dx,y+59,13);
-   if(wrong)txt('×',x+63+dx,y+59,19,'#b54c65',900,'center');
-   else if(drinks[order.key].step)badge('卓',x+66,y+59,'#af7760',9);
-   if(hint){
-    const text=order.key==='x'?'卓をタップしてシェイク':'卓をタップして注ぐ';
-    box(x-98,y+26,196,18,'#fff4cb','#d5af70',8);
-    txt(text,x,y+35,13,palette.ink,850,'center');
-   }
-  }
- }
+ if(phase==='talk')gauge(x-23,y-68,46,6,b.talk,'#62b39a');
  if(s.elapsed-t.towerAt<2.5){
   for(let row=0;row<3;row++){
    for(let glass=0;glass<=row;glass++)icon('c',x+(glass-row/2)*18,y-52+row*18,21);
@@ -1147,7 +1202,7 @@ function tableArt(s,t){
   star(x-32,y-41,7);star(x+31,y-27,6);
  }
  if(t.pending)badge('✓',x+72,y-11,'#569985',10);
- hit('table-'+id,x-100,y-10,200,86,()=>tableTap(s,t));
+ hit('table-'+id,x-100,y-10,230,97,()=>tableTap(s,t));
 }
 const bottleColors={q:'#d7f1e9',c:'#477659',w:'#873650',y:'#c38340',h:'#a7455c',x:'#92abb8'};
 function bottle(key,x,y,scale=1,angle=0){
@@ -1218,6 +1273,12 @@ function barArt(s){
   box(1033,y+25,215,8,'#bc927a',null,3);
   for(let i=0;i<6;i++)icon(row===1?'c':'q',1055+i*34,y+10,28);
  }
+ const notice=s.trayNotice;
+ if(notice?.until>s.elapsed){
+  box(1022,472,231,30,'#302437','#ffe9c1',8,1.5);
+  txt(notice.text,1137,notice.detail?480:487,notice.detail?13:16,'#fff',900,'center');
+  if(notice.detail)txt(notice.detail,1137,493,11,'#ffe3a0',800,'center');
+ }
  const full=s.trayFullUntil>s.elapsed,dx=full?Math.cos((s.trayFullUntil-s.elapsed)*Math.PI*20)*4:0;
  card(1022+dx,504,231,139,full&&Math.cos((s.trayFullUntil-s.elapsed)*Math.PI*20)<.65?'#ffd7cb':'#fff6e8','#d5b4ab',18);
  txt('トレイ　'+s.tray.length+' / '+s.trayCapacity,1042+dx,527,20);
@@ -1225,12 +1286,12 @@ function barArt(s){
  txt(armed?'もう一度タップで下げる':'グラスを２回タップして下げる',1042+dx,621,13,palette.quiet);
  for(let i=0;i<s.trayCapacity;i++){
   const x=1040+i*58,key=s.tray[i],chosen=armed&&s.discard.index===i;
-  box(x+dx-(chosen?3:0),552-(chosen?3:0),chosen?53:47,chosen?54:48,key?'#ffe6ad':'#eadfd9',chosen?'#b47248':null,9);
+  box(x+dx-(chosen?3:0),552-(chosen?3:0),chosen?53:47,chosen?54:48,key?'#ffe6ad':'#eadfd9',chosen?'#8b4567':null,9,chosen?4:1);
   if(!key)continue;
   icon(key,x+23+dx,575,chosen?34:29);badge('×',x+42+dx,555,'#af6982',8);
   const discard=()=>{
    if(s.discard?.index===i&&s.discard.until>s.elapsed){
-    s.tray.splice(i,1);s.discard=null;effect(s,'✧ 下げました',s.owner.x,s.owner.y-77);beep(580);
+    s.tray.splice(i,1);s.discard=null;trayNotice(s,'グラスを下げました');beep(580);
    }else s.discard={index:i,until:s.elapsed+.6};
   };
   hit('tray-slot-'+i,x-3,549,53,54,discard);
@@ -1242,16 +1303,18 @@ function workArt(s){
  if(!j?.duration||j.kind==='pour')return;
  const f=clamp(1-j.remaining/j.duration);
  const x=clamp(o.x,78,1202),y=Math.max(98,o.y-123);
- card(x-66,y-19,132,75,'#fff6e7','#c09a81',13);
- const label=j.kind==='care'?'水を渡して介抱':j.kind==='wipe'?'拭き掃除':j.key==='x'?'シェイク':'注いでいます';
- txt(label,x,y-5,13,palette.ink,850,'center');
  if(j.kind==='care'){
-  box(x-9,y+9,18,26,'#c0e7ee','#6697ac',4);
-  ell(x,y+9,9,3,'#effdff','#6697ac',1);
   const {host:h}=j;
+  box(h.x+25,h.y-34,12,18,'#c0e7ee','#6697ac',3);
+  ell(h.x+31,h.y-34,6,2,'#effdff','#6697ac',1);
   poly([[o.x-6,o.y-31],[h.x+3+Math.sin(f*26)*8,h.y-16]],null,o.look.dress,7,false);
   ell(h.x+3+Math.sin(f*26)*8,h.y-16,5,4,o.look.skin);
- }else if(j.kind==='wipe'){
+  return;
+ }
+ card(x-66,y-19,132,75,'#fff6e7','#c09a81',13);
+ const label=j.kind==='wipe'?'拭き掃除':j.key==='x'?'シェイク':'注いでいます';
+ txt(label,x,y-5,13,palette.ink,850,'center');
+ if(j.kind==='wipe'){
   icon('clean',x+Math.sin(f*18)*27,y+25,33);
  }else if(j.kind==='deliver'&&j.key==='x'){
   g.save();g.translate(x+Math.sin(f*46)*19,y+24);g.rotate(Math.sin(f*46)*.43);
@@ -1273,6 +1336,7 @@ function workArt(s){
   g.restore();
  }
  gauge(x-47,y+47,94,4,f,'#dba45e');
+ return [x-67,y-20,134,77];
 }
 function play(){
  const s=state.shift,c=s.cfg,o=s.owner;
@@ -1281,7 +1345,6 @@ function play(){
  txt('入口',363,291,18,palette.ink,900,'center');
  card(266,511,291,169,'#e1efe3','#8eb8a8',18);
  txt('ホスト待機所',411,524,19,palette.ink,850,'center');
- if(c.drunkenness)txt(s.hosts.some(h=>h.restUntil)?'休憩後に接客できます':'酔度は待機中に下がります',411,656,12,palette.quiet,800,'center');
  sofa(293,579,236);
  s.tables.forEach(t=>tableArt(s,t));
  if(o.job?.target&&o.moving)dotted(o.x,o.y,...o.job.target,'#fff1a3');
@@ -1296,26 +1359,37 @@ function play(){
    if(s.selection.host===h.id)ell(h.x,h.y,29,11,null,'#d68b3c',4);
    drawHost(s,h);
   }
-  if(h.stage==='collapsed')hit('host-'+h.id,h.x-33,h.y-46,72,60,()=>careTap(s,h));
+  if(h.stage==='collapsed'&&!careJob(s,h))hit('host-'+h.id,h.x-33,h.y-46,72,60,()=>careTap(s,h));
   if(h.state==='standby'||h.state==='reserved'){
    const [x,y]=h.home;
-   const type=types[h.type];
-   box(x-28,y+5,56,19,'#f5fcf4',type.color,8,1);
-   txt((c.prefs?type.icon+' ':'')+h.name,x,y+15,12,type.color,900,'center');
-   if(h.restUntil)hit('host-'+h.id,x-29,y-69,58,91,()=>notify(s,'休憩中です。まもなく接客できます。'));
-   if(readyHost(h))hit('host-'+h.id,x-29,y-69,58,91,()=>chooseHost(s,h.id));
+   hostTag(s,h,x-31,y+6,62,true);
+   if(h.restUntil)hit('host-'+h.id,x-29,y-69,58,126,()=>notify(s,'休憩中です。まもなく接客できます。'));
+   if(readyHost(h))hit('host-'+h.id,x-29,y-69,58,126,()=>chooseHost(s,h.id));
   }
  }
  drawActor(o,{male:true,scale:.87,tray:s.tray});
- const tagY=o.x>304&&o.x<518&&o.y+25>512&&o.y+4<536?488:o.y+4;
- box(o.x-40,tagY,80,21,'#3c3b58',null,8);
- txt('オーナー',o.x,tagY+11,12,'#fff2c4',900,'center');
- workArt(s);
+ const tableRows=s.tables.map(t=>[t.x-130,t.y+44,260,43]);
+ const ownerLabel=[[o.x,o.y-6],[o.x+53,o.y-24],[o.x-53,o.y-24],[o.x,o.y-106]].find(([x,y])=>
+  x>=285&&x<=972&&y>=72&&y+21<648&&!tableRows.some(row=>overlaps([x-40,y,80,21],row))&&
+  !overlaps([x-40,y,80,21],[266,511,291,25])&&!overlaps([x-40,y,80,21],[295,622,262,53]));
+ const overlays=[];
+ if(ownerLabel){
+  const [x,y]=ownerLabel;
+  overlays.push([x-40,y,80,21]);
+  box(x-40,y,80,21,'#3c3b58',null,8);
+  txt('オーナー',x,y+11,12,'#fff2c4',900,'center');
+ }
+ const workBounds=workArt(s);
+ if(workBounds)overlays.push(workBounds);
  for(const e of s.effects){
   const y=e.y-(s.elapsed-e.at)*28;
   if(e.coin)icon('coin',e.x-34,y,24);
-  txt(e.text,e.x,y,19,'#91446a',950,'center');
+  const width=e.coin?55:e.text.length*15+14;
+  const left=e.coin?e.x-19:e.x-width/2;
+  darkLabel(left,y-12,width,24,e.text,15);
+  overlays.push([left,y-12,width,24]);
  }
+ speechArt(s,overlays);
  box(0,0,W,70,'#4c334e',null,0);
  txt(districtLabel(c.city),22,22,18,'#fff1e3',850);
  txt(c.endless?'耐久営業　'+Math.floor(s.elapsed)+' 秒':'残り '+Math.ceil(c.time-s.elapsed)+' 秒',22,49,17,'#ffd88c',850);
@@ -1329,11 +1403,8 @@ function play(){
  });
  if(s.owner.queue.length>7)txt('+'+(s.owner.queue.length-7),1045,46,13,'#f3dce8');
  button('pause','一時停止',1101,13,151,43,()=>{state.paused=true;});
- if(s.intro||s.notice?.until>s.elapsed){
-  const text=s.notice?.until>s.elapsed?s.notice.text:s.intro.text;
-  card(578,648,673,42,'#fff8e7','#d0ad83',13);
-  txt(text,594,669,16);
- }
+ const message=s.notice?.until>s.elapsed&&!s.notice.tray?s.notice.text:s.intro?.text;
+ if(message)darkLabel(578,648,673,42,message);
  if(state.paused){
   hits=[];g.fillStyle='#2a193783';g.fillRect(0,0,W,H);
   card(409,230,462,250,'#fff3e8','#d5a3b9',24);
