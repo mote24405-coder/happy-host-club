@@ -69,6 +69,222 @@ const rosters=[
 ].map(city=>city.map(([name,type,base,special,bio,line,cut,fringe,hair,light,dress,accessory,skin,build])=>({
  name,type,base,special,bio,line,look:{cut,fringe,hair,light,dress,accessory,skin,build,shade:'#9e6454'}
 })));
+/*
+ * ハッピーホストクラブ — キャストデータ（愛のハイエナ出演ホスト一覧 / Notion より）
+ *
+ * このファイルはデータだけを持ちます。単体で読み込むと、グローバル定数 CAST_DATA と
+ * CAST_DISCLAIMER ができます（後続の classic script から名前で参照できます）。
+ * index.html に直接まとめる場合は、このファイルの中身をそのまま貼り付けて構いません。
+ *
+ * 並び: city 0=歌舞伎町, 1=ミナミ, 2=錦, 3=中洲 / slot 0..3（slot 3 は雇用枠、ミナミのみ slot 4 も雇用枠）
+ * look のキーは index.html の rosters の look と同じ:
+ *   cut: slick|crop|wolf|mush|part|long
+ *   fringe: lift|sweep|round|split
+ *   accessory: brooch|earring|scarf|chain|glasses|null
+ * 追加キー（cast_private.js の描画パッチ、または本体側の小さな描画追加で使う）:
+ *   tie        ネクタイの色（本体の person() が既に l.tie を読む）
+ *   shades     true でサングラス（濃いレンズ）
+ *   pendant    true で胸元のペンダント
+ *   roots      根元の色（ツートンヘア）
+ *   highlight  前髪のメッシュ色
+ *   beard      true で薄い無精ひげ
+ *
+ * type / specialty は現在の枠の値をそのまま入れています（ゲームバランスを変えないため）。
+ * 台詞（line）は本人の雰囲気に合わせたオリジナルで、番組の発言の引用ではありません。
+ */
+const CAST_DISCLAIMER = '非公式ファン作品です。番組・出演者・店舗とは関係ありません。';
+
+const CAST_DATA = [
+  // ───────── 歌舞伎町（番組の歌舞伎町勢: Lillion / Leo / LiTA / SiVAH） ─────────
+  {
+    city: 0, slot: 0, cityName: '歌舞伎町', hireSlot: false,
+    name: '軍神', reading: 'ぐんしん', realName: '心湊一希（みなと いつき）',
+    season: ['Season 1', 'Season 2', 'Season 3', 'Season 4', 'Season 5', 'Season 6'],
+    shop: "L's collection（エルコレ）プロデューサー", notionRole: '指導役・メンター',
+    type: 'cool', specialty: 'c',
+    bio: '店を束ねる指導役',
+    line: '焦らなくていい。流れは俺が見てる。',
+    look: { cut: 'slick', fringe: 'sweep', hair: '#1d1b22', light: '#4a4654', dress: '#1c1c22', accessory: 'earring', skin: '#e3b08c', build: 1.08, tie: '#2b2b33' }
+  },
+  {
+    city: 0, slot: 1, cityName: '歌舞伎町', hireSlot: false,
+    name: '爆撃竜馬', reading: 'ばくげき りょうま',
+    season: ['Season 1', 'Season 2', 'Season 4'],
+    shop: '歌舞伎町（番組登場時）', notionRole: '山本裕典の「永遠のライバル」',
+    type: 'flashy', specialty: 'q',
+    bio: '負けず嫌いの盛り上げ役',
+    line: '今夜の主役、決めにいくぞ！',
+    look: { cut: 'wolf', fringe: 'lift', hair: '#e3c063', light: '#f8e3a0', dress: '#23232b', accessory: 'glasses', skin: '#e8b894', build: 1.04, tie: '#f2f2f2', shades: true, roots: '#2a2320' }
+  },
+  {
+    city: 0, slot: 2, cityName: '歌舞伎町', hireSlot: false,
+    name: 'ノア', reading: 'のあ',
+    season: ['Season 1', 'Season 2', 'Season 3', 'Season 4', 'Season 5', 'Season 6'],
+    shop: 'Lillion', notionRole: '「王子様接客」スタイル',
+    type: 'prince', specialty: 'c',
+    bio: '王子様接客の正統派',
+    line: '今夜は俺が王子様でいてあげる。',
+    look: { cut: 'mush', fringe: 'round', hair: '#26222a', light: '#5a5264', dress: '#eeb4c8', accessory: null, skin: '#f0c4a6', build: 0.96, tie: '#f7d6e2', pendant: true }
+  },
+  {
+    city: 0, slot: 3, cityName: '歌舞伎町', hireSlot: true,
+    name: '美月', reading: 'みつき',
+    season: ['Season 5', 'Season 6'],
+    shop: "club Leo（L's collection）", notionRole: 'season6 終盤「大阪vs歌舞伎町」で歌舞伎町側',
+    type: 'kind', specialty: 'talk',
+    bio: '物静かな聞き役',
+    line: 'ゆっくり話していいよ、ちゃんと聞くから。',
+    look: { cut: 'crop', fringe: 'split', hair: '#b9ad97', light: '#e8dfcc', dress: '#1b1b22', accessory: null, skin: '#ecc3a6', build: 0.97, tie: '#3a3a44', pendant: true }
+  },
+
+  // ───────── ミナミ（Season 6 大阪勢: LOX / GO / BINX） ─────────
+  {
+    city: 1, slot: 0, cityName: 'ミナミ', hireSlot: false,
+    name: '雪斗', reading: 'ゆきと',
+    season: ['Season 6'],
+    shop: 'GO（宗右衛門町）', notionRole: '本気湊を慕うホスト',
+    type: 'kind', specialty: 'talk',
+    bio: '素直で慕われる後輩',
+    line: '先輩みたいに、俺もできるかな。',
+    look: { cut: 'part', fringe: 'split', hair: '#8e4a3a', light: '#cf8a70', dress: '#1c1e2a', accessory: null, skin: '#eec0a2', build: 1.0, tie: '#d9d3cc', pendant: true }
+  },
+  {
+    city: 1, slot: 1, cityName: 'ミナミ', hireSlot: false,
+    name: '本気湊', reading: 'がち みなと',
+    season: ['Season 4', 'Season 5', 'Season 6'],
+    shop: 'SiVAH（旧MIST）', notionRole: 'season6 大阪編に参加',
+    type: 'flashy', specialty: 'q',
+    bio: 'ノリと勢いの人気者',
+    line: 'よっしゃ、今夜はとことん盛り上げよか！',
+    look: { cut: 'part', fringe: 'sweep', hair: '#a8824f', light: '#e8c890', dress: '#1b1a20', accessory: 'chain', skin: '#e6b08c', build: 1.02 }
+  },
+  {
+    city: 1, slot: 2, cityName: 'ミナミ', hireSlot: false,
+    name: 'NAOYA', reading: 'なおや',
+    season: ['Season 6'],
+    shop: 'LOX（東心斎橋）', notionRole: '白スーツを任された若手',
+    type: 'prince', specialty: 'w',
+    bio: '白スーツの爽やか若手',
+    line: '白スーツ、似合ってるやろ？',
+    look: { cut: 'part', fringe: 'lift', hair: '#2b2326', light: '#5a4a50', dress: '#f1ece4', accessory: null, skin: '#e9bb9c', build: 1.0, tie: '#c9c2d6', pendant: true }
+  },
+  {
+    city: 1, slot: 3, cityName: 'ミナミ', hireSlot: true,
+    name: '花咲花', reading: 'はなさき はな',
+    season: ['Season 6'],
+    shop: '大阪ミナミ・BINX', notionRole: '大阪ミナミ・BINX のリーダー',
+    type: 'cool', specialty: 'c',
+    bio: 'ミナミのまとめ役',
+    line: '任せとき、店のことは俺が見る。',
+    look: { cut: 'part', fringe: 'split', hair: '#1a1a20', light: '#43404c', dress: '#17171d', accessory: 'earring', skin: '#e8bc9e', build: 1.02, tie: '#2a2a33' }
+  },
+
+  {
+    city: 1, slot: 4, cityName: 'ミナミ', hireSlot: true,
+    name: '玲', reading: 'れい',
+    season: ['Season 4', 'Season 5', 'Season 6'],
+    shop: 'SiVAH（旧MIST）', notionRole: '古参・反抗ホスト',
+    notes: '店舗改革に反発し続ける古参ホスト。Season 6 終盤の「大阪vs歌舞伎町」では歌舞伎町側。',
+    type: 'prince', specialty: 'y', base: 91,
+    bio: '店が変わっても、筋は曲げへん古参',
+    line: '俺のやり方で、勝たせたるわ。',
+    look: { cut: 'long', fringe: 'sweep', hair: '#2c2020', light: '#694c48', dress: '#292328', accessory: 'earring', skin: '#ebbcaa', build: .96, tie: '#17141a', shirt: '#211c22', pendant: true }
+  },
+
+  // ───────── 錦（残りの出演者から、枠のタイプに合う人を配置） ─────────
+  {
+    city: 2, slot: 0, cityName: '錦', hireSlot: false,
+    name: '伊吹瞬', reading: 'いぶき しゅん',
+    season: ['Season 1', 'Season 2', 'Season 4', 'Season 6'],
+    shop: 'Lillion', notionRole: '軍神の一番弟子',
+    type: 'prince', specialty: 'w',
+    bio: '面倒見のいい一番弟子',
+    line: '困ったことがあったら、俺に言ってね。',
+    look: { cut: 'part', fringe: 'sweep', hair: '#211e26', light: '#544c5c', dress: '#8a6046', accessory: null, skin: '#edc0a2', build: 0.98 }
+  },
+  {
+    city: 2, slot: 1, cityName: '錦', hireSlot: false,
+    name: '涼海司', reading: 'すずみ つかさ',
+    season: ['Season 3', 'Season 6'],
+    shop: 'LiTA', notionRole: '「山本の愛弟子」（season6 第11話）',
+    type: 'cool', specialty: 'y',
+    bio: '落ち着いた実力派',
+    line: '一杯ずつ、丁寧にいこう。',
+    look: { cut: 'wolf', fringe: 'sweep', hair: '#1c1a20', light: '#46414e', dress: '#23232b', accessory: 'chain', skin: '#e9bb9c', build: 1.0 }
+  },
+  {
+    city: 2, slot: 2, cityName: '錦', hireSlot: false,
+    name: 'アヤト', reading: 'あやと',
+    season: ['Season 5', 'Season 6'],
+    shop: "club Leo（L's collection）", notionRole: 'Season 5の天敵役',
+    type: 'kind', specialty: 'h',
+    bio: '笑顔がやさしい金髪メガネ',
+    line: 'あったかい飲み物で、ほっとしよ？',
+    look: { cut: 'wolf', fringe: 'sweep', hair: '#dcc58f', light: '#f6e7bc', dress: '#efe6cf', accessory: 'glasses', skin: '#f0c8aa', build: 0.96 }
+  },
+  {
+    city: 2, slot: 3, cityName: '錦', hireSlot: true,
+    name: 'JIN', reading: 'じん',
+    season: ['Season 3', 'Season 4', 'Season 5'],
+    shop: 'club LiTA', notionRole: '宿敵・新人ホスト',
+    type: 'flashy', specialty: 'c',
+    bio: '負けん気の強い個性派',
+    line: 'オレのことは、忘れさせないから。',
+    look: { cut: 'wolf', fringe: 'sweep', hair: '#7a4e36', light: '#c9977a', dress: '#b4507e', accessory: 'glasses', skin: '#d9a07e', build: 1.0, shades: true }
+  },
+
+  // ───────── 中洲（残りの出演者から、枠のタイプに合う人を配置） ─────────
+  {
+    city: 3, slot: 0, cityName: '中洲', hireSlot: false,
+    name: 'なるみ', reading: 'なるみ',
+    season: ['Season 6'],
+    shop: 'LOX（東心斎橋）', notionRole: '以前は歌舞伎町でもホスト、第7話で山本からトーク指導',
+    type: 'kind', specialty: 'h',
+    bio: '聞き上手な努力家',
+    line: 'よか話ば聞かせてくれんね？',
+    look: { cut: 'long', fringe: 'split', hair: '#1b1a20', light: '#45404e', dress: '#26262f', accessory: null, skin: '#e8ba9c', build: 0.98, tie: '#f4f1ec', pendant: true }
+  },
+  {
+    city: 3, slot: 1, cityName: '中洲', hireSlot: false,
+    name: 'HaL', reading: 'はる',
+    season: ['Season 6'],
+    shop: 'club Leoの代表', notionRole: '軍神が最も信頼をおく運営のスペシャリスト',
+    type: 'cool', specialty: 'x',
+    bio: '店を支える運営のプロ',
+    line: '段取りは、もうできとるよ。',
+    look: { cut: 'slick', fringe: 'lift', hair: '#5e3d2c', light: '#a6785a', dress: '#6b6d78', accessory: 'glasses', skin: '#d9a684', build: 1.04, shades: true }
+  },
+  {
+    city: 3, slot: 2, cityName: '中洲', hireSlot: false,
+    name: '七瀬ひなた', reading: 'ななせ ひなた',
+    season: ['Season 2', 'Season 5', 'Season 6'],
+    shop: 'GO（ジーオー）。LOXにも在籍', notionRole: '',
+    type: 'flashy', specialty: 'q',
+    bio: 'クールな見た目の個性派',
+    line: '今夜は派手にいくばい！',
+    look: { cut: 'long', fringe: 'sweep', hair: '#17161c', light: '#3c3846', dress: '#1a1920', accessory: 'glasses', skin: '#e6b89a', build: 0.98, shades: true }
+  },
+  {
+    city: 3, slot: 3, cityName: '中洲', hireSlot: true,
+    name: '麻生英樹', reading: 'あそう ひでき',
+    season: ['Season 4', 'Season 6'],
+    shop: 'SiVAH、CLUB LOX', notionRole: 'Season 4では旧MISTの運営トップ',
+    type: 'prince', specialty: 'c',
+    bio: '笑顔が頼もしいベテラン',
+    line: '今夜は、思う存分楽しんでいかんね？',
+    look: { cut: 'crop', fringe: 'lift', hair: '#9ea2a8', light: '#e3e5e8', dress: '#22242a', accessory: null, skin: '#dcae8c', build: 1.08, beard: true }
+  }
+];
+for (const e of CAST_DATA) {
+ const roster = rosters[e.city];
+ if (e.slot === roster.length && e.hireSlot && e.base !== undefined) {
+  roster.push({type:e.type,base:e.base,special:e.specialty,look:{shade:'#9e6454'}});
+ }
+ const host = roster[e.slot];
+ if (!host) continue;
+ host.name = e.name; host.bio = e.bio; host.line = e.line;
+ Object.assign(host.look, e.look);
+}
 const key='happyHostClub_v1';
 const shops=[
  [['walk','歩行速度',[160,280,420],'+12% / 段階','a'],['pour','注ぐ速度',[160,280,430],'バーの作業時間を短縮','q'],
@@ -87,6 +303,9 @@ const shops=[
   ['floorStaff','黒服を追加雇用',[160],'出迎えと卓拭きを２人で分担','people',6],
   ['barStaff','バーテンダーを強化',[180,290],'移動と補充を短縮','w',19]]
 ];
+const staffItems=city=>shops[3].map(item=>item[0]==='hire'&&rosters[city].length===5
+ ? [item[0],item[1],[...item[2],220],...item.slice(3)] : item);
+const hostCount=(city,levels)=>3+int(levels.hire,rosters[city].length-3);
 // Guests, time limit, arrival interval, patience, tables, conversation seconds, extra-order cadence.
 const bands=[
  [[3,85,13,45,2,15,0],[4,90,10,42,2,15,0],[5,97,9,39,2,15,0],[4,92,12,43,2,16,0],[5,102,9,39,3,16,0],[6,110,8,36,3,16,0]],
@@ -95,7 +314,7 @@ const bands=[
  [[6,112,10,42,3,18,3],[8,129,10,41,3,21,3],[8,125,8,36,3,18,3],[7,122,11,43,3,22,3],[8,124,8,36,3,19,3],[9,131,7,33,3,19,2]]
 ];
 const intros={
- '0-0':['ホストの案内','お客様を空き卓へ。待機所のホストを選び、ホスト待ちの卓をタップ。'],
+ '0-0':['ホストの割り当て','ホストを選んでホスト待ちの卓をタップ。ホストは自分で卓へ歩きます。'],
  '0-1':['作り置きと来店予告','予告に合わせてラックに仕込み、注文が来たらグラスをタップ。'],
  '1-0':['黒服のお手伝い','黒服が入口でお客様を出迎え、会計後は空いた卓を拭きます。'],
  '2-3':['新しいドリンク　ホットワイン','バーでワインを鍋へ。完成したら鍋をタップして取り出します。','h'],
@@ -103,7 +322,7 @@ const intros={
  '0-3':['ホストの酔度','一緒に飲むと酔度が上昇。ほろ酔いからふらつき、待機所で回復します。'],
  '0-4':['限界と介抱','酔度が限界のホストをタップ。オーナーが水を渡して介抱します。'],
  '1-1':['新しいドリンク　ワイン','バーのワインセラーをタップして用意します。','w'],
- '1-3':['ホスト指名','顔と名前が出ているときは、そのホストを案内しましょう。'],
+ '1-3':['ホスト指名','顔と名前が出ているときは、そのホストを卓に割り当てましょう。'],
  '1-4':['追加注文','２杯目は１杯目のお届け後、または会話の途中に受付。'],
  '2-1':['新しいドリンク　ウイスキー','バーで用意してから卓をタップ。オーナーが卓で注ぎます。','y'],
  '3-0':['シャンパンタワー','営業中に１回、１０秒間お待ちのお客様のハートを守ります。'],
@@ -135,7 +354,7 @@ function load(){
  endless:Array.from({length:4},(_,i)=>({...data?.endless?.[i],served:int(data?.endless?.[i]?.served,1e9),score:int(data?.endless?.[i]?.score,1e9)})),
  crew:levels({...data?.crew,tolerance:data?.crew?.tolerance??data?.crew?.stamina},shops[1]),host:levels({...data?.host,pour:data?.host?.pour??data?.host?.speed},shops[0]),city:Array.from({length:4},(_,i)=>{
   const old=data?.city?.[i];
-  return levels({...old,pots:Math.max(int(old?.pots,1),int(old?.hotwine,1))},[...shops[2],...shops[3]]);
+  return levels({...old,pots:Math.max(int(old?.pots,1),int(old?.hotwine,1))},[...shops[2],...staffItems(i)]);
  })};
 }
 const state={screen:'title',save:load(),city:0,stage:0,shift:null,paused:false,orientationPaused:portrait.matches,tab:0,timeScale:1,result:null};
@@ -167,7 +386,7 @@ function tableLayout(count){
  const spacing=count===2?297:302;
  return Array.from({length:count},(_,id)=>({
   id,x:id===2?723:723+(id-.5)*spacing,y:id===2?552:312,
-  phase:'free',guest:null,host:null,pending:null,bubble:null,
+  phase:'free',guest:null,host:null,hostTarget:null,pending:null,bubble:null,
   waitingHost:false,hostWaitLeft:0,hostWaitMax:0
  }));
 }
@@ -204,8 +423,9 @@ function startEndless(city){
 }
 function beginShift(cfg){
  const shop=state.save.city[cfg.city];
- const hosts=rosters[cfg.city].slice(0,3+shop.hire).map((host,i)=>{
-  const home=[327+i*66,617];
+ const count=hostCount(cfg.city,shop);
+ const hosts=rosters[cfg.city].slice(0,count).map((host,i)=>{
+  const home=[count===5?295+i*58:327+i*66,617];
   return {...actor(...home,host.look),...host,id:i,home,drunk:0,stage:'sober',collapsedLeft:0,state:'standby'};
  });
  state.shift={cfg,hosts,owner:{...actor(...ownerHome,ownerLook),job:null,queue:[],trail:[]},
@@ -230,7 +450,7 @@ const firstDrink=(c,i)=>c.endless?c.drinks[(i+c.stage)%c.drinks.length]:stageOrd
 function arrive(s){
  const c=s.cfg,i=s.arrived++,look=cast[(i+c.city*2+c.stage)%cast.length];
  const host=s.hosts[(i+c.stage)%s.hosts.length];
- const absent=c.nominations&&!c.tutorial&&s.hosts.length===3&&i%9===6;
+ const absent=c.nominations&&!c.tutorial&&i%9===6?rosters[c.city][s.hosts.length]:null;
  const introDrink=c.tutorial?.[2];
  const drink=firstDrink(c,i);
  // The first orders demonstrate the new drink exclusively.
@@ -238,8 +458,8 @@ function arrive(s){
  const orders=[order(drink)];
  if(!(introDrink&&i<Math.ceil(c.guests/2))&&((c.extra&&(i+1)%c.extra===0)||(c.endless&&ramp(s)>=2&&i%2===0)))
   orders.push(order(c.drinks[(i+c.stage+1)%c.drinks.length]));
- const pref=c.prefs?(absent?rosters[c.city][3].type:host.type):null;
- const nominate=c.nominations&&(i%3===0||(c.tutorial===intros['1-3']&&i<Math.ceil(c.guests/2)))?(absent?3:host.id):null;
+ const pref=c.prefs?(absent?absent.type:host.type):null;
+ const nominate=c.nominations&&(i%3===0||(c.tutorial===intros['1-3']&&i<Math.ceil(c.guests/2)))?(absent?s.hosts.length:host.id):null;
  const patience=Math.max(14,c.patience-ramp(s)*3)+4*state.save.city[c.city].interior;
  const b={...actor(...waitXY(s.waiting.length),look),id:i,name:look.name,pref,nominate,orders,talk:0,
   patience,maxPatience:patience,satisfaction:65,reserved:false};
@@ -269,7 +489,7 @@ function greet(s,b){
 }
 function reserveTable(s,t){
  const b=s.escort?.id===s.selection.guest?s.escort:s.waiting.find(b=>b.id===s.selection.guest);
- if(!b){notify(s,'待ちリストか入口のお客様をタップしてください');return;}
+ if(!b){notify(s,s.selectedHost===null?'待ちリストか入口のお客様をタップしてください':'先に入口のお客様を選び、この卓をタップしてください');return;}
  t.phase='reserved';t.guest=b;
  s.selection.guest=null;
  notify(s,'お客様を '+(t.id+1)+' 番卓へご案内します');
@@ -279,17 +499,19 @@ function reserveTable(s,t){
 function reserveHost(s,t){
  const h=s.hosts[s.selectedHost];
  if(!h||!readyHost(h)){notify(s,'待機所のホストを選んでください');return;}
- h.state='reserved';t.host=h;t.pending='escortHost';s.selectedHost=null;
- if(t.waitingHost)notify(s,h.name+'を '+(t.id+1)+' 番卓へご案内します');
- enqueue(s,{kind:'escortHost',host:h,table:t,leg:'host',target:[h.x+33,h.y+4]});
+ h.state='reserved';t.host=h;s.selectedHost=null;
+ if(t.waitingHost)startHostWalk(s,t);
+ else notify(s,'お客様が着席すると、'+h.name+'が卓へ向かいます');
 }
-function releaseHost(s,t){
+function startHostWalk(s,t){
+ t.host.state='walking';
+ t.hostTarget=[t.x-46,t.y-15];
+ notify(s,t.host.name+'が '+(t.id+1)+' 番卓へ向かいます');
+}
+function releaseHost(t){
  const h=t.host;
  if(h){h.state='returning';h.moving=false;}
- t.host=null;t.pending=null;
- const o=s.owner;
- o.queue=o.queue.filter(j=>j.kind!=='escortHost'||j.table!==t);
- if(o.job?.kind==='escortHost'&&o.job.table===t){o.job=null;o.moving=false;}
+ t.host=null;t.hostTarget=null;
 }
 function enqueue(s,job){s.owner.queue.push(job);}
 const rackLife={q:[40,70],c:[15,30],w:[30,60],y:[40,70],x:[10,20]};
@@ -449,8 +671,13 @@ function stationTap(s,key){
 }
 function tableTap(s,t){
  if(t.phase==='free'){reserveTable(s,t);return;}
- if(t.pending||t.phase==='reserved'){notify(s,'この卓の作業は受付済みです');return;}
- if(t.waitingHost){reserveHost(s,t);return;}
+ if(t.phase==='reserved'||t.waitingHost){
+  if(t.host)notify(s,t.host.name+(t.hostTarget?'がこの卓へ向かっています':'はこの卓に割り当て済みです'));
+  else if(t.waitingHost||s.selectedHost!==null)reserveHost(s,t);
+  else notify(s,'お客様をご案内中です。ホストを選んでこの卓に割り当てられます');
+  return;
+ }
+ if(t.pending){notify(s,'この卓の作業は受付済みです');return;}
  const target=tableApproach(t);
  if(t.phase==='checkout'||t.phase==='dirty'){
   const kind=t.phase==='checkout'?'checkout':'wipe';
@@ -507,8 +734,8 @@ function setDrunk(s,h,value,allowCollapse=s.cfg.collapse){
  if(previous==='collapsed')return;
  h.collapsedLeft=16;h.moving=false;
  if(s.selectedHost===h.id)s.selectedHost=null;
- const assignment=s.tables.find(t=>t.pending==='escortHost'&&t.host===h);
- if(assignment){releaseHost(s,assignment);notify(s,'ホストが限界です。別のホストを選んでください');}
+ const assignment=s.tables.find(t=>t.host===h&&(t.phase==='reserved'||t.waitingHost));
+ if(assignment){releaseHost(assignment);notify(s,'ホストが限界です。別のホストを選んでください');}
  const guests=new Set([...s.waiting,...s.tables.map(t=>t.guest)]);
  for(const b of guests)if(b?.nominate===h.id)b.satisfaction-=15;
 }
@@ -556,8 +783,7 @@ function advanceJob(s,dt){
   return;
  }
  if(j.kind==='care'&&j.host.stage!=='collapsed'&&j.remaining===undefined){o.job=null;o.moving=false;notify(s,'ホストは回復しました');return;}
- const pace=j.kind==='escortHost'&&j.leg==='table'?hostPace(j.host):1;
- const arrived=move(o,j.target,310*(1+.12*state.save.host.walk)*pace,dt);
+ const arrived=move(o,j.target,310*(1+.12*state.save.host.walk),dt);
  o.trail.push([o.x,o.y]);if(o.trail.length>160)o.trail.shift();
  if(s.escort&&j.leg!=='settle')follow(s.escort,o.trail,48,dt);
  if(j.kind==='pickup'){
@@ -574,19 +800,7 @@ function advanceJob(s,dt){
    b.face=-1;t.phase='hostWait';t.waitingHost=true;
    t.hostWaitMax=Math.max(14,s.cfg.patience-ramp(s)*3);t.hostWaitLeft=t.hostWaitMax;
    s.escort=null;o.job=null;
-  }
-  return;
- }
- if(j.kind==='escortHost'){
-  const h=j.host;
-  if(j.leg==='host'&&arrived){
-   h.state='following';j.leg='table';j.target=tableApproach(t);
-   o.trail=[[h.x,h.y],[o.x,o.y]];
-  }else if(j.leg==='table'){
-   follow(h,o.trail,48,dt);
-   if(arrived){j.leg='settle';j.target=[o.x,o.y];}
-  }else if(j.leg==='settle'&&move(h,[t.x-46,t.y-15],280*hostPace(h),dt)){
-   h.face=1;startTalk(s,t);o.job=null;
+   if(t.host)startHostWalk(s,t);
   }
   return;
  }
@@ -716,9 +930,12 @@ function update(s,dt){
   if(t.waitingHost){
    t.hostWaitLeft=Math.max(0,t.hostWaitLeft-dt);
    if(!t.hostWaitLeft){
-    releaseHost(s,t);t.waitingHost=false;t.guest=null;t.phase='free';
+    releaseHost(t);t.waitingHost=false;t.guest=null;t.phase='free';
     loseGuest(s);if(state.screen!=='play')return;
+   }else if(t.hostTarget&&move(t.host,t.hostTarget,280*hostPace(t.host),dt)){
+    t.host.face=1;t.hostTarget=null;startTalk(s,t);
    }
+   continue;
   }
   if(t.phase!=='talk'){t.bubble=null;continue;}
   const {guest:b,host:h}=t;
@@ -744,7 +961,7 @@ function update(s,dt){
   }
  }
  s.effects=s.effects.filter(e=>s.elapsed-e.at<1.75);
- if(!s.cfg.endless&&s.arrived===s.cfg.guests&&!s.waiting.length&&
+ if(!s.cfg.endless&&s.arrived===s.cfg.guests&&!s.waiting.length&&!s.escort&&
   s.tables.every(t=>t.phase==='free')&&!s.owner.job&&!s.owner.queue.length)finishShift();
 }
 const palette={ink:'#4b2d43',quiet:'#78586d',pink:'#e97699',mint:'#53b99b',gold:'#e6a747',purple:'#9865bc',cream:'#fff8ed'};
@@ -757,8 +974,10 @@ function ell(x,y,rx,ry,fill,stroke,line=2){g.beginPath();g.ellipse(x,y,rx,ry,0,0
 function poly(points,fill,stroke,line=2,close=true){
  g.beginPath();g.moveTo(...points[0]);for(const p of points.slice(1))g.lineTo(...p);if(close)g.closePath();fillShape(fill,stroke,line);
 }
-function txt(value,x,y,size=20,color=palette.ink,weight=700,align='left'){
- g.fillStyle=color;g.font=weight+' '+size+'px system-ui,sans-serif';g.textAlign=align;g.textBaseline='middle';g.fillText(value,x,y);
+function txt(value,x,y,size=20,color=palette.ink,weight=700,align='left',maxWidth){
+ g.fillStyle=color;g.font=weight+' '+size+'px system-ui,sans-serif';g.textAlign=align;g.textBaseline='middle';
+ if(maxWidth===undefined)g.fillText(value,x,y);
+ else g.fillText(value,x,y,maxWidth);
 }
 function grad(x,y,x2,y2,a,b){const v=g.createLinearGradient(x,y,x2,y2);v.addColorStop(0,a);v.addColorStop(1,b);return v;}
 function hit(id,x,y,w,h,fn){hits.push({id,x,y,w,h,fn});}
@@ -867,6 +1086,47 @@ function hostAccessory(l,hy,head){
  if(l.accessory==='chain')poly([[-12,y-3],[-7,y+3],[0,y+7],[7,y+3],[12,y-3]],null,gold,2.5,false);
  if(l.accessory==='brooch')poly([[11,y-5],[16,y],[11,y+5],[6,y]],gold,'#a6744c',1);
 }
+function drawExtras(l, hy, o) {
+  const line = '#543744';
+  // 根元カラー（ツートン）: 髪の上半分を根元色で塗る
+  if (l.roots) {
+    g.save();
+    g.beginPath();
+    g.rect(-32, hy - 40, 64, 22);
+    g.clip();
+    if (l.cut && typeof hairCuts !== 'undefined' && hairCuts[l.cut]) {
+      poly(hairCuts[l.cut].map(([px, py]) => [px, hy + py]), l.roots, line, 1.2);
+    }
+    g.restore();
+  }
+  // メッシュ
+  if (l.highlight) {
+    poly([[-12, hy - 22], [-6, hy - 25], [-2, hy - 12], [-7, hy - 10]], l.highlight);
+    poly([[4, hy - 25], [10, hy - 24], [12, hy - 12], [7, hy - 12]], l.highlight);
+  }
+  // サングラス
+  if (l.shades) {
+    for (const dx of [-9, 9]) box(dx - 7, hy - 3, 14, 10, '#1d1a24', '#0f0d14', 3, 1.6);
+    poly([[-2, hy], [2, hy]], null, '#0f0d14', 2, false);
+    g.fillStyle = '#ffffff55';
+    g.fillRect(-14, hy - 1.5, 5, 1.4);
+    g.fillRect(4, hy - 1.5, 5, 1.4);
+  }
+  // ペンダント
+  if (l.pendant && !o.head) {
+    const y = hy + 27;
+    const metal=l.shirt?'#ffdc8c':'#e6e6ee';
+    poly([[-7, y - 4], [0, y + 5], [7, y - 4]], null, metal, 1.4, false);
+    ell(0, y + 7, 2.6, 3.2, l.shirt?metal:'#f4f6ff', l.shirt?'#a6744c':'#9a9ab0', 1);
+  }
+  // 薄い無精ひげ
+  if (l.beard) {
+    g.save();
+    g.globalAlpha = 0.28;
+    ell(0, hy + 15, 11, 5.5, '#5a4640');
+    g.restore();
+  }
+}
 function person(x,y,l,{male=false,scale=1,step=0,walking=false,face=1,head=false,seated=false,tray=[],drunk=0,collapsed=false,lean=0}={}){
  g.save();g.translate(x,y);g.rotate(lean);g.scale(scale*face,scale);
  const line='#543744',bounce=walking?Math.abs(Math.sin(step))*3:0;
@@ -877,6 +1137,15 @@ function person(x,y,l,{male=false,scale=1,step=0,walking=false,face=1,head=false
   if(l.style===2)for(let i=0;i<9;i++){const a=Math.PI*i/8;ell(Math.cos(a)*23,hy-2-Math.sin(a)*18,9,11,l.hair,line,1);}
   else box(-23,hy-22,46,59,l.hair,line,l.style===0?17:21);
  }
+ if(l.cut==='long'&&l.shirt){
+  g.beginPath();g.moveTo(-22,hy-14);
+  g.bezierCurveTo(-31,hy+3,-18,hy+23,-26,hy+31);
+  g.bezierCurveTo(-16,hy+35,-12,hy+24,-10,hy+17);
+  g.lineTo(12,hy+18);
+  g.bezierCurveTo(13,hy+25,20,hy+36,28,hy+32);
+  g.bezierCurveTo(20,hy+21,31,hy+13,23,hy-13);
+  g.closePath();fillShape(l.hair,line,1.4);
+ }
  if(l.cut)poly(hairCuts[l.cut].map(([x,y])=>[x,hy+y]),l.hair,line,1.4);
  if(!head){
   const foot=seated?-9:0;
@@ -885,9 +1154,9 @@ function person(x,y,l,{male=false,scale=1,step=0,walking=false,face=1,head=false
   ell(-7+swing,foot-2,8,4,male?'#2d2235':'#6d4a65');ell(10-swing,foot-2,8,4,male?'#2d2235':'#6d4a65');
   poly([[-13,hy+19],[13,hy+19],[19,-24],[10,-17],[-10,-17],[-19,-24]],l.dress,line,1.7);
   if(male){
-   poly([[-9,hy+19],[10,hy+19],[0,-32]],'#fff7ed',line,1.1);
+   poly([[-9,hy+19],[10,hy+19],[0,-32]],l.shirt||'#fff7ed',line,1.1);
    poly([[-6,hy+23],[0,hy+26],[6,hy+23],[5,hy+30],[0,hy+28],[-5,hy+30]],l.tie||'#b66b99',null);
-   ell(9,-37,2.6,2.6,'#ef9bb8');
+   ell(9,-37,2.6,2.6,l.shirt?'#ffdc8c':'#ef9bb8');
   }else{
    poly([[-10,hy+20],[0,hy+30],[10,hy+20]],l.skin,l.shade,1.2);
    box(-14,-32,28,5,'#fff5ed72',null,2);
@@ -928,6 +1197,7 @@ function person(x,y,l,{male=false,scale=1,step=0,walking=false,face=1,head=false
  g.beginPath();g.moveTo(-3,hy+11);g.quadraticCurveTo(0,hy+15,4,hy+11);fillShape(null,'#994f58',1.35);
  if(l.accessory)hostAccessory(l,hy,head);
  if(!male){ell(-19,hy+11,2,2,'#ffd888');ell(19,hy+11,2,2,'#ffd888');}
+ drawExtras(l, hy, {head, seated});
  g.restore();
 }
 function plant(x,y,s=1,pink=false){
@@ -1129,6 +1399,7 @@ function title(){
  person(235,546,cast[6],{scale:2.06});person(1051,549,ownerLook,{male:true,tray:['c','q'],scale:2.11});
  
  txt('タップして開店',640,551,17,'#875e74',700,'center');
+ txt(CAST_DISCLAIMER, 640, 580, 13, '#9a6f86', 700, 'center');
  hit('title-start',0,0,W,H,()=>screen('map'));
  button('how-to','遊び方',53,27,132,44,()=>openTutorial('title'));
  button('sound',state.save.sound?'音あり':'音なし',1126,27,117,44,()=>{state.save.sound=!state.save.sound;store();beep();},'light',15);
@@ -1203,7 +1474,7 @@ function pre(){
  button('start-shift','営業スタート',918,600,303,65,()=>startStage(state.city,state.stage),'pink',25);
 }
 const tutorialSteps=[
- ['お迎えとホストの案内','お客様をタップしてお迎え。次に空き卓をタップ。','待機所のホストを選び、ホスト待ちの卓をタップ。'],
+ ['お迎えとホストの割り当て','お客様をタップしてお迎え。次に空き卓をタップ。','待機所のホストを選び、ホスト待ちの卓をタップ。'],
  ['会話中にドリンクを届ける','注文が出たら、バーでドリンクを用意。','トレイに載ったら、注文のあった卓をタップ。'],
  ['お帰りの前に会計','会話が終わると卓に「会計」が出ます。','卓をタップしてコインを受け取ろう。'],
  ['卓を片付ける','「片付け」が出た卓をもう一度タップ。','きれいになった卓に次のお客様をご案内。']
@@ -1221,7 +1492,7 @@ function tutorial(){
   lowTable(421,338,roomThemes[0],.57);
   badge('1',147,465,'#a76390');badge('2',423,403,'#a76390');
   hostAvatar(324,481,rosters[state.city][0],{scale:.65});
-  dotted(347,457,403,425,'#d49848');
+  dotted(347,457,403,425,'#176d65');
  }else if(i===1){
   person(207,441,ownerLook,{male:true,scale:1.22,tray:['q','c']});
   dotted(274,407,444,357,'#e9ad58');
@@ -1233,7 +1504,10 @@ function tutorial(){
   icon(i===2?'coin':'clean',335,381,87);
  }
  txt(a,592,297,23);txt(b,592,352,23);
- if(i===0)txt('先にホストを選ぶと、お客様の着席後に続けて案内。',592,396,19);
+ if(i===0){
+  txt('ホストは自分で卓まで歩きます。',592,387,19);
+  txt('先にホストを選んだ場合は、お客様が着席してから出発します。',592,412,17);
+ }
  tutorialSteps.forEach((_,j)=>ell(605+j*27,438,7,7,j===i?'#b45984':'#e1ccd9'));
  button('tut-skip','スキップ',58,607,166,56,closeTutorial);
  button('tut-next',i===3?'完了':'次へ',997,604,223,60,()=>{
@@ -1267,14 +1541,17 @@ function result(){
 }
 function purchaseRows(group,levels,start,spacing){
  const unlockedRank=state.city*6+Math.max(state.stage,Math.min(5,state.save.clear[state.city].findLastIndex(stars=>stars>0)+1));
- shops[group].filter((item)=>item[5]===undefined||item[5]<=unlockedRank).forEach(([id,label,cost,description,symbol],i)=>{
+ (group===3?staffItems(state.city):shops[group]).filter((item)=>item[5]===undefined||item[5]<=unlockedRank).forEach(([id,label,cost,description,symbol],i)=>{
   const compact=group>=2;
   const columns=group===2?3:2,rows=group===2?4:2;
   const x=58+(compact?Math.floor(i/rows)*(1180/columns):0),y=start+(compact?i%rows:i)*spacing;
   const w=compact?1180/columns-17:1163,level=levels[id],price=cost[level];
   card(x,y,w,72,'#fff6ea','#d8b29d',17);
   icon(symbol,x+28,y+35,28);
-  txt(label,x+49,y+21,compact?16:21);txt(description,x+49,y+51,compact?13:15,palette.quiet);
+  const minamiHire=id==='hire'&&cost.length===2;
+  const title=minamiHire&&price!==undefined?label+(level===0?'（４人目）':'（５人目）'):label;
+  const detail=minamiHire&&level>0?(price===undefined?'５人が在籍':'玲を待機所に配置'):description;
+  txt(title,x+49,y+21,compact?16:21);txt(detail,x+49,y+51,compact?13:15,palette.quiet);
   txt(level+' / '+cost.length,x+w-154,y+35,13,palette.quiet,850,'center');
   const affordable=price!==undefined&&state.save.coins>=price;
   const buy=affordable?()=>{
@@ -1294,17 +1571,19 @@ function shop(){
 }
 function staff(){
  backdrop();heading(districtLabel(state.city),'スタッフ');
- const levels=state.save.city[state.city];
- rosters[state.city].forEach((host,i)=>{
+ const levels=state.save.city[state.city],roster=rosters[state.city];
+ const width=roster.length===5?224:282;
+ const hiredCount=hostCount(state.city,levels);
+ roster.forEach((host,i)=>{
   const {name,type,base,special,bio,line}=host;
-  const x=58+i*293,hired=i<3+levels.hire;
-  card(x,147,282,230,hired?'#fff7eb':'#e9dedb');
-  hostAvatar(x+141,260,host,{scale:1.05});
-  txt(name,x+141,280,24,palette.ink,900,'center');
-  txt(types[type].icon+' '+types[type].name+'　'+(hired?'在籍':'雇用できます'),x+141,306,16,types[type].color,850,'center');
-  txt('お酒の強さ '+Math.round(base/(1-.08*state.save.crew.tolerance-.05*levels.train))+'　得意 '+names[special],x+141,326,14,palette.quiet,800,'center');
-  txt(bio,x+141,346,16,palette.ink,850,'center');
-  txt('「'+line+'」',x+141,365,14,palette.quiet,750,'center');
+  const x=58+i*(width+11),cx=x+width/2,hired=i<hiredCount;
+  card(x,147,width,230,hired?'#fff7eb':'#e9dedb');
+  hostAvatar(cx,260,host,{scale:1.05});
+  txt(name,cx,280,24,palette.ink,900,'center');
+  txt(types[type].icon+' '+types[type].name+'　'+(hired?'在籍':'雇用できます'),cx,306,16,types[type].color,850,'center');
+  txt('お酒の強さ '+Math.round(base/(1-.08*state.save.crew.tolerance-.05*levels.train))+'　得意 '+names[special],cx,326,14,palette.quiet,800,'center');
+  txt(bio,cx,346,16,palette.ink,850,'center',width-24);
+  txt('「'+line+'」',cx,365,14,palette.quiet,750,'center',width-24);
  });
  purchaseRows(3,levels,390,87);
  button('staff-back','ステージマップ',58,607,235,54,()=>screen('map'));
@@ -1316,7 +1595,7 @@ function preference(s,b,x,y){
   card(x-59,y-13,118,26,'#f7e1f0','#caa2bb',10);
   hostAvatar(x-45,y,h??rosters[s.cfg.city][b.nominate],{head:true,scale:.27});
   const type=types[b.pref];
-  txt((type?type.icon+' ':'')+(h?.stage==='collapsed'?'介抱待ち ':h?'指名 ':'不在 ')+name,x+8,y,11,type?.color??palette.ink,850,'center');
+  txt((type?type.icon+' ':'')+(h?.stage==='collapsed'?'介抱待ち ':h?'指名 ':'不在 ')+name,x+8,y,11,type?.color??palette.ink,850,'center',92);
  }else if(b.pref!==null){
   const t=types[b.pref];
   card(x-44,y-13,88,26,'#fff9ed',t.color,10);
@@ -1361,8 +1640,8 @@ function hostTag(s,h,x,y,w,compact=false){
  const flash=danger&&Math.sin(s.elapsed*10)>0;
  box(x,y,w,compact?51:43,flash?'#6a2c45':'#302437',needsCare?'#ffe59b':danger?'#ff9c93':color,8,needsCare||danger?3:1.5);
  if(compact){
-  txt((s.cfg.prefs?type.icon+' ':'')+h.name,x+w/2,y+10,14,'#fff',850,'center');
-  txt(danger?'⚠ '+drunkLabels[stage]:drunkLabels[stage],x+w/2,y+23,13,color,850,'center');
+  txt((s.cfg.prefs?type.icon+' ':'')+h.name,x+w/2,y+10,14,'#fff',850,'center',w-8);
+  txt(danger?'⚠ '+drunkLabels[stage]:drunkLabels[stage],x+w/2,y+23,13,color,850,'center',w-6);
  }else{
   txt(h.name,x+8,y+11,15,'#fff');
   txt(danger?'⚠ '+drunkLabels[stage]:drunkLabels[stage],x+w-8,y+11,14,color,850,'right');
@@ -1451,7 +1730,7 @@ function tableArt(s,t){
  if(b&&phase!=='reserved')drawActor(b,{scale:.80,seated:true});
  lowTable(x,y,theme);
  if(t.waitingHost){
-  darkLabel(x-108,y-75,110,23,'ホストを呼んで',14);
+  darkLabel(x-108,y-75,110,23,t.hostTarget?'ホスト移動中':'ホストを呼んで',14);
   gauge(x-100,y-49,94,6,t.hostWaitLeft/t.hostWaitMax,t.hostWaitLeft<10?'#e87792':'#60ac96');
   preference(s,b,x-55,y-30);
  }
@@ -1693,13 +1972,20 @@ function workArt(s){
 }
 function play(){
  const s=state.shift,c=s.cfg,o=s.owner;
+ const fiveHosts=s.hosts.length===5,tagWidth=fiveHosts?55:62,hostHitWidth=fiveHosts?54:58;
  lounge(s);
  rail(s);barArt(s);potArt(s);
  txt('入口',363,291,18,palette.ink,900,'center');
  card(266,511,291,169,'#e1efe3','#8eb8a8',18);
  txt('ホスト待機所',411,524,19,palette.ink,850,'center');
- sofa(293,579,236);
+ sofa(fiveHosts?274:293,579,fiveHosts?274:236);
+ for(const t of s.tables)if(t.hostTarget)dotted(t.host.x,t.host.y,...t.hostTarget,'#176d65');
  s.tables.forEach(t=>tableArt(s,t));
+ for(const t of s.tables){
+  if(!t.hostTarget)continue;
+  ell(t.x+13,t.y-79,13,13,'#176d65','#effff6',3);
+  txt('↓',t.x+13,t.y-79,18,'#fff',900,'center');
+ }
  if(o.job?.target&&o.moving)dotted(o.x,o.y,...o.job.target,'#fff1a3');
  for(const b of s.waiting){
   if(s.selection.guest===b.id||b.reserved)ell(b.x,b.y,28,10,null,'#d78c45',3);
@@ -1709,7 +1995,7 @@ function play(){
  if(s.escort)drawActor(s.escort,{scale:.78});
  for(const h of s.hosts){
   if(h.state!=='talk'){
-   if(s.selectedHost===h.id||o.job?.kind==='escortHost'&&o.job.host===h)ell(h.x,h.y,29,11,null,'#d68b3c',4);
+   if(s.selectedHost===h.id||h.state==='walking')ell(h.x,h.y,29,11,null,'#d68b3c',4);
    drawHost(s,h);
   }
   if(h.stage==='collapsed'&&!careJob(s,h))hit('host-'+h.id,h.x-29,h.y-46,58,60,()=>{
@@ -1717,9 +2003,9 @@ function play(){
   });
   if(h.state==='standby'||h.state==='reserved'){
    const [x,y]=h.home;
-   hostTag(s,h,x-31,y+6,62,true);
-   if(h.restUntil)hit('host-'+h.id,x-29,y-69,58,126,()=>notify(s,'休憩中です。まもなく接客できます。'));
-   if(readyHost(h))hit('host-'+h.id,x-29,y-69,58,126,()=>chooseHost(s,h.id));
+   hostTag(s,h,x-tagWidth/2,y+6,tagWidth,true);
+   if(h.restUntil)hit('host-'+h.id,x-hostHitWidth/2,y-69,hostHitWidth,126,()=>notify(s,'休憩中です。まもなく接客できます。'));
+   if(readyHost(h))hit('host-'+h.id,x-hostHitWidth/2,y-69,hostHitWidth,126,()=>chooseHost(s,h.id));
   }
  }
  drawActor(o,{male:true,scale:.87,tray:s.tray});
@@ -1727,7 +2013,7 @@ function play(){
  const ownerLabel=[[o.x,o.y-6],[o.x+53,o.y-24],[o.x-53,o.y-24],[o.x,o.y-106]].find(([x,y])=>
   x>=285&&x<=972&&y>=72&&y+21<648&&!tableRows.some(row=>overlaps([x-40,y,80,21],row))&&
   (!s.rack.length||!overlaps([x-40,y,80,21],[600,120,398,108]))&&
-  !overlaps([x-40,y,80,21],[266,511,291,25])&&!overlaps([x-40,y,80,21],[295,622,262,53]));
+  !overlaps([x-40,y,80,21],[266,511,291,25])&&!overlaps([x-40,y,80,21],[fiveHosts?267:295,622,fiveHosts?290:262,53]));
  const overlays=ownerLabel?[[ownerLabel[0]-40,ownerLabel[1],80,21]]:[];
  for(const a of s.staff){
   drawActor(a,{male:true,scale:.72});
@@ -1766,7 +2052,7 @@ function play(){
  box(0,0,W,70,'#4c334e',null,0);
  txt(districtLabel(c.city),22,22,18,'#fff1e3',850);
  txt(c.endless?'耐久営業　'+Math.floor(s.elapsed)+' 秒':'残り '+Math.ceil(c.time-s.elapsed)+' 秒',22,49,17,'#ffd88c',850);
- const featured=s.hosts[s.selectedHost]??(o.job?.kind==='escortHost'?o.job.host:null);
+ const featured=s.hosts[s.selectedHost]??s.hosts.find(h=>h.state==='walking');
  if(featured){
   const type=types[featured.type];
   card(253,6,157,58,'#fff4df','#e3b975',10);
@@ -1846,7 +2132,7 @@ function tap(x,y){
  if(state.screen==='play'&&!state.paused)notify(state.shift,'お客様・空き卓・バーなどをタップしてください');
  return false;
 }
-window.HHC={state,startStage,startEndless,tap,getHosts:()=>state.shift?.hosts??[],getHitAreas(){if(portrait.matches)return [];draw();return hits.map(({id,x,y,w,h})=>({id,x,y,w,h}));},
+window.HHC={state,rosters,views,startStage,startEndless,tap,getHosts:()=>state.shift?.hosts??[],getHitAreas(){if(portrait.matches)return [];draw();return hits.map(({id,x,y,w,h})=>({id,x,y,w,h}));},
  debug:{setDrunk(id,value){
   const s=state.shift,h=s?.hosts.find(h=>h.id===id);
   if(!h||!Number.isFinite(value)||state.screen!=='play')return false;
