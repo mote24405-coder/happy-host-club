@@ -52,14 +52,16 @@
     const fresh = () => {
       if (net) { try { net.close(); } catch (e) {} }
       const N = root.HHCNet;
-      net = new N.Net(Object.assign({ name: o.name || '' }, o.netOpts || {}));
-      net.on('error', e => setMsg(e.message, 'err'));
-      net.on('latency', ms => { const p = panel.querySelector('[data-ping]'); if (p) p.textContent = ms + 'ms'; });
-      return net;
+      const room = new N.Net(Object.assign({ name: o.name || '' }, o.netOpts || {}));
+      net = room;
+      room.on('error', e => { if (room === net) setMsg(e.message, 'err'); });
+      room.on('latency', ms => { const p = panel.querySelector('[data-ping]'); if (room === net && p) p.textContent = ms + 'ms'; });
+      return room;
     };
     let msgEl = null; const setMsg = (t, cls) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg ' + (cls || ''); } };
 
     function menu() {
+      net?.close(); net = null;
       clear(); panel.appendChild(el('h1', '', '2人プレイ（オンライン）'));
       panel.appendChild(el('p', '', '同じお店を2人のオーナーで一緒に回そう。部屋コード4けたでつながります。'));
       const row = el('div', 'row');
@@ -70,22 +72,24 @@
       panel.appendChild(el('div', 'row')).append(btn('ひとりで遊ぶ', '', () => { done(); o.onSolo && o.onSolo(); }));
     }
     async function hostRoom() {
-      clear(); fresh(); panel.appendChild(el('h1', '', '部屋をつくっています…'));
+      clear(); const room = fresh(); panel.appendChild(el('h1', '', '部屋をつくっています…'));
       msgEl = el('div', 'msg'); panel.appendChild(msgEl);
-      const cancel = btn('やめる', '', () => { net.close(); menu(); }); panel.appendChild(el('div', 'row')).appendChild(cancel);
-      net.on('open', () => connected('host'));
+      const cancel = btn('やめる', '', menu); panel.appendChild(el('div', 'row')).appendChild(cancel);
+      room.on('open', () => { if (room === net) connected('host'); });
       try {
-        const code = await net.createRoom();
+        const code = await room.createRoom();
+        if (room !== net || closed || room.status === 'connected') return;
         clear(); panel.appendChild(el('h1', '', 'この番号を相手に伝えてね'));
         panel.appendChild(el('div', 'code', code));
         panel.appendChild(el('p', '', '相手が入るのを待っています…'));
         msgEl = el('div', 'msg'); panel.appendChild(msgEl);
         const row = el('div', 'row');
-        const link = location.origin + location.pathname + '?room=' + code;
-        row.append(btn('リンクをコピー', '', async () => { try { if (navigator.share) await navigator.share({ title: 'ハッピーホストクラブ', text: '一緒に遊ぼう！部屋コード ' + code, url: link }); else { await navigator.clipboard.writeText(link); setMsg('コピーしました', 'ok'); } } catch (e) { setMsg(link); } }),
-          btn('やめる', '', () => { net.close(); menu(); }));
+        const link = new URL(location.href);
+        link.searchParams.set('room', code);
+        row.append(btn('リンクをコピー', '', async () => { try { if (navigator.share) await navigator.share({ title: 'ハッピーホストクラブ', text: '一緒に遊ぼう！部屋コード ' + code, url: link.href }); else { await navigator.clipboard.writeText(link.href); setMsg('コピーしました', 'ok'); } } catch (e) { setMsg(link.href); } }),
+          btn('やめる', '', menu));
         panel.appendChild(row);
-      } catch (e) { /* error event shows message */ clear(); panel.appendChild(el('h1', '', '部屋をつくれませんでした')); msgEl = el('div', 'msg err', (e && e.message) || ''); panel.appendChild(msgEl); panel.appendChild(el('div', 'row')).appendChild(btn('もどる', '', menu)); }
+      } catch (e) { if (room !== net || closed) return; clear(); panel.appendChild(el('h1', '', '部屋をつくれませんでした')); msgEl = el('div', 'msg err', (e && e.message) || ''); panel.appendChild(msgEl); panel.appendChild(el('div', 'row')).appendChild(btn('もどる', '', menu)); }
     }
     function joinScreen(pre) {
       clear(); panel.appendChild(el('h1', '', '部屋コードを入力'));
@@ -100,8 +104,8 @@
       const row = el('div', 'row');
       const go = btn('入る', 'mint', async () => {
         go.disabled = true; setMsg('つなげています…');
-        fresh(); net.on('open', () => connected('guest'));
-        try { await net.joinRoom(val); } catch (e) { render(); }
+        const room = fresh(); room.on('open', () => { if (room === net) connected('guest'); });
+        try { await room.joinRoom(val); } catch (e) { if (room === net) render(); }
       });
       row.append(btn('⌫', '', () => { val = val.slice(0, -1); render(); }), go, btn('もどる', '', menu));
       panel.appendChild(row); render();
@@ -117,16 +121,19 @@
       msgEl = el('div', 'msg'); panel.appendChild(msgEl);
       o.onConnected && o.onConnected(net, role);
       if (role === 'host') {
-        const row = el('div', 'row'); row.append(btn('はじめる', 'pri', () => { done(); o.onHostStart && o.onHostStart(net); }), btn('やめる', '', () => { net.close(); menu(); }));
+        const row = el('div', 'row'); row.append(btn('はじめる', 'pri', () => { done(); o.onHostStart && o.onHostStart(net); }), btn('やめる', '', menu));
         panel.appendChild(row);
       } else {
         panel.appendChild(el('p', '', 'ホストが始めるのを待っています…'));
         net.on('msg', d => { if (d.k === 'start' && !closed) { done(); o.onGuestStart && o.onGuestStart(d.cfg); } });
-        panel.appendChild(el('div', 'row')).appendChild(btn('やめる', '', () => { net.close(); menu(); }));
+        panel.appendChild(el('div', 'row')).appendChild(btn('やめる', '', menu));
       }
-      net.on('peer-left', () => { if (!closed) { setMsg('相手が退出しました', 'err'); } });
+      net.on('peer-left', () => {
+        if (closed) return;
+        menu(); setMsg('相手が退出しました', 'err');
+      });
     }
-    const pre = o.room || roomFromURL();
+    const pre = o.room || (o.useRoomLink === false ? null : roomFromURL());
     if (pre) joinScreen(pre); else menu();
     return { close: done, get net() { return net; } };
   }

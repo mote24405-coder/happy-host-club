@@ -52,7 +52,7 @@
       n.on('peer-left', () => this._peerLeft());
       n.on('open', () => {   // a (new) guest linked up -- possibly after a previous guest left and we fell back to solo
         this.needFull = true;
-        if (this.role === 'host') { if (this.mode === 'solo') { this.mode = 'coop'; this.emit('mode', 'coop'); } if (this.game.onPeerJoin) this.game.onPeerJoin(1); this.emit('peer-join', 1); }
+        if (this.role === 'host') { this.lastIn = 0; if (this.mode === 'solo') { this.mode = 'coop'; this.emit('mode', 'coop'); } if (this.game.onPeerJoin) this.game.onPeerJoin(1); this.emit('peer-join', 1); }
       });
       // Session is usually created inside the lobby's 'open' handler, so that event already fired: announce the guest ourselves.
       if (this.role === 'host' && n.status === 'connected' && this.game.onPeerJoin) setTimeout(() => this.game.onPeerJoin(1), 0);
@@ -118,7 +118,7 @@
         this.lastIn = d.s;
         try { this.game.dispatch(1, d.i); } catch (e) { console.error('[HHCCoop] dispatch', e); }
       } else if (d.k === 'snap' && this.role === 'guest') this._snap(d);
-      else if (d.k === 'start') { this.emit('start', d.cfg); if (this.game.onStart) this.game.onStart(d.cfg); }
+      else if (d.k === 'start' && this.role === 'guest') { this.emit('start', d.cfg); if (this.game.onStart) this.game.onStart(d.cfg); }
       else if (d.k === 'ev') this.emit('event', { name: d.n, data: d.d });
     }
     _snap(d) {

@@ -43,12 +43,100 @@
     return peerjsPromise;
   }
 
+  // Loopback-only test transport. It substitutes for PeerJS below the Net handshake,
+  // so both transports exercise the same room, heartbeat and reconnect logic.
+  class LocalConnection extends EventTarget {
+    constructor(peer, remote, id) {
+      super();
+      this.peer = peer;
+      this.remote = remote;
+      this.id = id;
+      this.open = false;
+    }
+    on(event, fn) { this.addEventListener(event, e => fn(e.detail)); }
+    emit(event, detail) { this.dispatchEvent(new CustomEvent(event, { detail })); }
+    send(payload) { this.peer.post(this, 'data', payload); }
+    ready() { this.open = true; this.emit('open'); }
+    close(notify = true) {
+      if (!this.peer.links.delete(this.id)) return;
+      if (notify) this.peer.post(this, 'close');
+      this.open = false;
+      this.emit('close');
+    }
+  }
+
+  class LocalPeer extends EventTarget {
+    constructor(id = crypto.randomUUID()) {
+      super();
+      this.id = id;
+      this.links = new Map();
+      this.channel = new BroadcastChannel('hhc-coop-loopback');
+      this.channel.onmessage = ({ data }) => this.receive(data);
+      navigator.locks.request('hhc-coop-peer-' + id, { ifAvailable: true }, lock => {
+        if (this.destroyed) return;
+        if (!lock) return this.emit('error', { type: 'unavailable-id' });
+        return new Promise(resolve => {
+          this.release = resolve;
+          this.emit('open');
+        });
+      });
+    }
+    on(event, fn) { this.addEventListener(event, e => fn(e.detail)); }
+    emit(event, detail) { this.dispatchEvent(new CustomEvent(event, { detail })); }
+    post(link, kind, payload) {
+      this.channel.postMessage({ from: this.id, to: link.remote, id: link.id, kind, payload });
+    }
+    connect(remote) {
+      const link = new LocalConnection(this, remote, crypto.randomUUID());
+      this.links.set(link.id, link);
+      this.post(link, 'connect');
+      return link;
+    }
+    receive({ from, to, id, kind, payload }) {
+      if (to !== this.id || !this.release) return;
+      if (kind === 'connect') {
+        const link = new LocalConnection(this, from, id);
+        this.links.set(id, link);
+        this.emit('connection', link);
+        this.post(link, 'accept');
+        link.ready();
+        return;
+      }
+      const link = this.links.get(id);
+      if (!link || link.remote !== from) return;
+      if (kind === 'accept') link.ready();
+      if (kind === 'data') link.emit('data', payload);
+      if (kind === 'close') link.close(false);
+    }
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      for (const link of this.links.values()) link.close();
+      this.channel.close();
+      this.release?.();
+    }
+  }
+
+  const loopback = () => ['localhost', '127.0.0.1'].includes(location.hostname);
+  function testOptions() {
+    if (!loopback()) return {};
+    const q = new URLSearchParams(location.search);
+    const localBroker = /^(localhost|127\.0\.0\.1):(\d+)$/.exec(q.get('broker'));
+    return {
+      transport: q.get('transport'),
+      broker: localBroker ? { host: localBroker[1], port: +localBroker[2], path: '/', secure: false } : null,
+      iceServers: q.get('ice') === 'none' ? [] : null,
+      graceMs: +(q.get('grace') || 15000),
+      debug: q.has('debug')
+    };
+  }
+
   class Net {
     /** opts: { broker:{host,port,path,secure,key}|null (null = PeerJS public cloud), iceServers?:[], name?:string,
      *          heartbeatMs=1000, deadMs=4500 (no traffic -> link considered lost), graceMs=15000 (reconnect window),
      *          joinTimeoutMs=10000, debug } */
     constructor(opts = {}) {
-      this.o = Object.assign({ broker: null, iceServers: null, name: '', heartbeatMs: 1000, deadMs: 4500, graceMs: 15000, joinTimeoutMs: 10000, debug: false }, opts);
+      this.o = Object.assign({ broker: null, iceServers: null, roomPrefix: CODE_PREFIX, name: '', heartbeatMs: 1000, deadMs: 4500, graceMs: 15000, joinTimeoutMs: 10000, debug: false }, opts);
       this.h = {};
       this.role = null;          // 'host' | 'guest'
       this.code = null;
@@ -59,13 +147,16 @@
       this.peer = null; this.conn = null;
       this.lastRx = 0; this.sent = 0; this.recv = 0;
       this._timers = {}; this._closing = false; this._graceStart = 0; this.awayUntil = 0;
-      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this._raw({ k: document.hidden ? 'away' : 'back' }));
+      this._visibility = () => this._raw({ k: document.hidden ? 'away' : 'back' });
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this._visibility);
     }
     on(ev, fn) { (this.h[ev] = this.h[ev] || []).push(fn); return this; }
     off(ev, fn) { this.h[ev] = (this.h[ev] || []).filter(f => f !== fn); }
     emit(ev, a, b) { for (const f of (this.h[ev] || []).slice()) { try { f(a, b); } catch (e) { console.error('[HHCNet] handler ' + ev + ': ' + (e && e.stack || e)); } } }
     log(...a) { if (this.o.debug) console.log('[HHCNet]', this.role || '', ...a); }
     setStatus(s) { if (this.status !== s) { this.status = s; this.log('status', s); this.emit('status', s); } }
+
+    peerClass() { return this.o.transport === 'bc' && loopback() ? Promise.resolve(LocalPeer) : loadPeerJS(); }
 
     peerOpts() {
       const po = { debug: this.o.debug ? 3 : 0 };
@@ -77,7 +168,7 @@
     // ---------------------------------------------------------------- host
     async createRoom() {
       this.role = 'host'; this._closing = false; this.setStatus('connecting');
-      const Peer = await loadPeerJS();
+      const Peer = await this.peerClass();
       for (let attempt = 0; attempt < 10; attempt++) {
         const code = String(rnd(10000)).padStart(4, '0');
         try { await this._hostRegister(Peer, code); this.code = code; break; }
@@ -93,11 +184,13 @@
     }
     _hostRegister(Peer, code) {
       return new Promise((resolve, reject) => {
-        const peer = new Peer(CODE_PREFIX + code, this.peerOpts());
+        const peer = new Peer(this.o.roomPrefix + code, this.peerOpts());
         let done = false;
         const to = setTimeout(() => { if (!done) { done = true; try { peer.destroy(); } catch (e) {} reject(Object.assign(new Error('broker timeout'), { type: 'timeout' })); } }, this.o.joinTimeoutMs);
         peer.on('open', () => {
-          if (done) return; done = true; clearTimeout(to); this.peer = peer;
+          if (done) return; done = true; clearTimeout(to);
+          if (this._closing) { peer.destroy(); reject(new Error('closed')); return; }
+          this.peer = peer;
           peer.on('connection', c => this._hostAccept(c));
           peer.on('disconnected', () => { if (!this._closing && !peer.destroyed) { this.log('broker lost, reconnecting'); try { peer.reconnect(); } catch (e) {} } });
           peer.on('error', e => { this.log('peer error', e && e.type); if (this.status !== 'closed') this.emit('error', { code: e.type || 'peer', message: String(e && e.message || e) }); });
@@ -113,7 +206,7 @@
       conn.on('data', d => {
         if (!d || typeof d !== 'object') return;
         if (!accepted) {
-          if (d.k !== 'hello') return;
+          if (this._closing || d.k !== 'hello') return;
           if (d.v !== VERSION) return reject('version');
           const sameGuest = this.peerSid && d.sid === this.peerSid;
           if (this.conn && this.conn.open && !sameGuest) return reject('busy');
@@ -139,7 +232,7 @@
       code = String(code).padStart(4, '0');
       if (!/^\d{4}$/.test(code)) { const e = { code: 'bad-code', message: '4けたの数字を入力してね' }; this.emit('error', e); throw Object.assign(new Error(e.message), e); }
       this.role = 'guest'; this.code = code; this._closing = false; this.setStatus('connecting');
-      const Peer = await loadPeerJS();
+      const Peer = await this.peerClass();
       try { await this._guestDial(Peer); }
       catch (e) {
         this.log('join failed', e && e.type, e && e.message);
@@ -161,12 +254,15 @@
         const to = setTimeout(() => fail(Object.assign(new Error('timeout'), { type: 'timeout' })), this.o.joinTimeoutMs);
         peer.on('error', e => fail(e));
         peer.on('open', () => {
-          const conn = peer.connect(CODE_PREFIX + this.code, { reliable: true, serialization: 'json' });
+          if (this._closing) return fail(new Error('closed'));
+          const conn = peer.connect(this.o.roomPrefix + this.code, { reliable: true, serialization: 'binary' });
           conn.on('open', () => conn.send({ k: 'hello', v: VERSION, sid: this.sid, name: this.o.name }));
           conn.on('data', d => {
             if (!d || typeof d !== 'object') return;
             if (d.k === 'welcome') {
-              if (done) return; done = true; clearTimeout(to);
+              if (done) return;
+              if (this._closing) return fail(new Error('closed'));
+              done = true; clearTimeout(to);
               const reconnect = !!this.peerSid; this.peer = peer; this.conn = conn; this.peerSid = d.sid; this.lastRx = now(); this._graceStart = 0;
               peer.on('error', e => this.log('peer error', e && e.type));
               this.setStatus('connected'); this.emit(reconnect ? 'peer-back' : 'open', {});
@@ -185,7 +281,7 @@
       try {
         while (!this._closing && this.status === 'reconnecting') {
           if (now() - this._graceStart > this.o.graceMs) break;
-          try { if (this.peer) { try { this.peer.destroy(); } catch (e) {} this.peer = null; } await this._guestDial(await loadPeerJS()); this._redialing = false; return; }
+          try { if (this.peer) { try { this.peer.destroy(); } catch (e) {} this.peer = null; } await this._guestDial(await this.peerClass()); this._redialing = false; return; }
           catch (e) { this.log('redial failed', e && e.type); if (e && (e.type === 'busy' || e.type === 'version')) break; await new Promise(r => setTimeout(r, 1500)); }
         }
       } finally { this._redialing = false; }
@@ -228,11 +324,15 @@
       this.log('peer left', why);
       this.emit('peer-left', { why });
       if (this.role === 'host') { this.peerSid = null; this.conn = null; this._goneDone = false; this.setStatus('waiting'); }   // room stays open for a new guest
-      else { this.setStatus('closed'); this._teardown(); }
+      else {
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this._visibility);
+        this.setStatus('closed'); this._teardown();
+      }
     }
     /** Leave the room cleanly. */
     close() {
       this._closing = true;
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this._visibility);
       try { this._raw({ k: 'bye' }); } catch (e) {}
       setTimeout(() => this._teardown(), 60);
       this.setStatus('closed');
@@ -247,5 +347,5 @@
     _debugDrop() { try { this.conn && this.conn.close(); } catch (e) {} }
   }
 
-  root.HHCNet = { Net, loadPeerJS, CODE_PREFIX, version: VERSION };
+  root.HHCNet = { Net, loadPeerJS, CODE_PREFIX, version: VERSION, testOptions };
 })(typeof window !== 'undefined' ? window : globalThis);
