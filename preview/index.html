@@ -46,9 +46,11 @@ const TUNE={
   schedule:{14:[4],16:[3],17:[3,7],18:[4],19:[2,6],20:[2,5,8],21:[5],22:[2,5,8,11],23:[2,4,7,9,11]},
   orderMix:['v','p','b']}
 };
-const STAGES=12, LEGACY_STAGES=6;
+const STAGES=20, PLAN_A_STAGES=12, LEGACY_STAGES=6, LEGACY_CITIES=4;
 const previewMode=(globalThis.location?.pathname??'').includes('/preview/')||
  /(?:^|[?&])preview=1(?:&|$)/.test(globalThis.location?.search??'');
+const coopMode=!previewMode&&(/(?:\/coop(?:\/|$))/.test(globalThis.location?.pathname??'')||
+ /(?:^|[?&])coop=1(?:&|$)/.test(globalThis.location?.search??''));
 const BUILD='plan-a-v1',runKey='happyHostClub_run_v1',backupKey='happyHostClub_backup';
 const W=1280,H=720,canvas=document.querySelector('canvas');
 let g=canvas.getContext('2d');
@@ -61,11 +63,14 @@ const districts=[
  {name:'錦',area:'名古屋・錦三',shop:'クラブ 金絹の間',staff:'珠緒',
   stages:['錦三丁目','住吉町','栄','久屋大通','伏見通','女子大小路']},
  {name:'中洲',area:'福岡',shop:'クラブ 灯舟',staff:'小波',
-  stages:['中洲川端','春吉橋','那珂川沿い','清流公園','国体道路','福博であい橋']}
+  stages:['中洲川端','春吉橋','那珂川沿い','清流公園','国体道路','福博であい橋']},
+ {name:'すすきの',area:'札幌',shop:'クラブ 雪灯り',staff:'雪乃',
+  stages:['駅前通','南四条','狸小路','創成川','氷の広場','雪明かり']}
 ];
 for(const district of districts){
- for(let i=LEGACY_STAGES;i<STAGES;i++)district.stages.push('第'+(i+1)+'夜');
+ for(let i=district.stages.length;i<STAGES;i++)district.stages.push('第'+(i+1)+'夜');
 }
+const CITY_COUNT=districts.length;
 const districtLabel=i=>districts[i].name+' ・ '+districts[i].shop;
 const drinks={
  q:{name:'テキーラ',prep:2.4,price:30,step:0,gain:.34,rank:0},
@@ -373,6 +378,7 @@ rosters.push([
  {hid:'kaito',name:'カイト',type:'flashy',base:80,special:'q',bio:'体当たりの盛り上げ担当',line:'とりあえず乾杯だ、細かいのは後で！',
   look:{cut:'wolf',fringe:'lift',hair:'#d98a3d',light:'#f6c47a',dress:'#2b6f78',accessory:'earring',skin:'#e8b894',build:1.03,shade:'#9e6454',tie:'#f2f2f2'}}
 ].map(host=>({...host,home:-1})),originals);
+const districtCast=city=>city===LEGACY_CITIES?originals:rosters[city];
 const FIXED_HOST='yusuke';
 const tierStats={
  fixed:{label:'固定',pace:1,talkSpeed:1,salesMult:1},
@@ -396,7 +402,8 @@ const STAGE_HOST_CAPS=[
  [2,2,3,3,3,3],
  [3,3,4,4,4,4],
  [4,4,5,5,5,5],
- [5,5,6,6,6,6]
+ [5,5,6,6,6,6],
+ [6,6,6,6,6,6]
 ];
 const LINEUP_MIN=2; // 固定メンバー 1 人＋選択 1 人以上
 const cityCap=city=>Math.max(...STAGE_HOST_CAPS[city]);
@@ -407,19 +414,23 @@ function normalizeRoster(raw,save){
  if(Array.isArray(raw?.owned))raw.owned.forEach(id=>poolById.has(id)&&owned.add(id));
  else if(save.clear.some(row=>row.some(Boolean))||save.fails.some(row=>row.some(Boolean))||
   save.city.some(city=>Object.values(city).some(v=>v>0))||save.endless.some(run=>run.served||run.score)){
-  for(let c=0;c<4;c++){
+  for(let c=0;c<LEGACY_CITIES;c++){
    // 旧セーブ: これまで使えたホスト（行った地区の先頭 3 人＋雇った分）をそのまま持たせる
    const visited=c===0||save.clear[c].some(v=>v>0)||Object.values(save.city[c]).some(v=>v>0);
    if(visited)rosters[c].slice(0,hostCount(c,save.city[c])).forEach(h=>owned.add(h.hid));
   }
  }
- const ownedList=pool.filter(h=>owned.has(h.hid)).map(h=>h.hid);
- const lineups=Array.from({length:4},(_,c)=>{
+ const ownedList=Array.isArray(raw?.owned)
+  ? [...new Set([...raw.owned,...owned])]
+  : pool.filter(h=>owned.has(h.hid)).map(h=>h.hid);
+ const lineups=Array.from({length:CITY_COUNT},(_,c)=>{
   const saved=raw?.lineups?.[c];
   if(!Array.isArray(saved))return null;
   const seen=new Set(),rest=[];
-  for(const id of saved)if(typeof id==='string'&&id!==FIXED_HOST&&ownedList.includes(id)&&!seen.has(id)){seen.add(id);rest.push(id);}
-  return [FIXED_HOST,...rest].slice(0,cityCap(c));
+  for(const id of saved)if(typeof id==='string'&&id!==FIXED_HOST&&poolById.has(id)&&ownedList.includes(id)&&!seen.has(id)){seen.add(id);rest.push(id);}
+  const lineup=[FIXED_HOST,...rest].slice(0,cityCap(c));
+  const known=saved.filter(id=>poolById.has(id));
+  return known.length===lineup.length&&known.every((id,i)=>id===lineup[i])?saved.slice():lineup;
  });
  return {...raw,owned:ownedList,lineups};
 }
@@ -436,14 +447,14 @@ const storedLineup=(city,save=state.save)=>Array.isArray(save.roster.lineups[cit
 function stageLineup(city,stage,endless=false,save=state.save){
  const cap=stageCap(city,stage,endless),stored=storedLineup(city,save);
  if(!stored)return defaultLineup(city,save,cap);
- const list=stored.filter(id=>isOwnedIn(save,id)).slice(0,cap);
+ const list=stored.filter(id=>poolById.has(id)&&isOwnedIn(save,id)).slice(0,cap);
  for(const id of defaultOrder(city,save))if(list.length<LINEUP_MIN&&!list.includes(id))list.push(id);
  return list;
 }
 // 編成画面の下書きの元: 保存編成（ステージ上限を超える分も含む）。未設定は既定をステージ上限まで。
 function editLineup(city,stage,endless=false,save=state.save){
  const stored=storedLineup(city,save);
- return stored?stored.filter(id=>isOwnedIn(save,id)).slice(0,cityCap(city)):defaultLineup(city,save,stageCap(city,stage,endless));
+ return stored?stored.filter(id=>poolById.has(id)&&isOwnedIn(save,id)).slice(0,cityCap(city)):defaultLineup(city,save,stageCap(city,stage,endless));
 }
 const lineupHosts=(city,stage=state.stage,endless=false)=>stageLineup(city,stage,endless).map(id=>poolById.get(id));
 const isOwned=hid=>state.save.roster.owned.includes(hid);
@@ -451,19 +462,20 @@ function hireHost(hid){
  const host=poolById.get(hid);
  if(!host||host.free||isOwned(hid)||state.save.coins<host.price)return false;
  state.save.coins-=host.price;
- state.save.roster.owned=pool.filter(h=>h.hid===hid||isOwned(h.hid)).map(h=>h.hid);
+ state.save.roster.owned=pool.filter(h=>h.hid===hid||isOwned(h.hid)).map(h=>h.hid)
+  .concat(state.save.roster.owned.filter(id=>!poolById.has(id)));
  store();return true;
 }
 // ids は固定メンバーを含む全出演者。上限は既定でこの地区の最大上限（ステージ上限はステージ開始時に先頭から切り出す）。
 function setLineup(ids,city=state.city,cap){
- if(!valid(city,4)||!Array.isArray(ids)||new Set(ids).size!==ids.length)return false;
+ if(!valid(city,CITY_COUNT)||!Array.isArray(ids)||new Set(ids).size!==ids.length)return false;
  const max=cityCap(city),limit=cap===undefined?max:Math.min(max,int(cap,max));
  if(!ids.includes(FIXED_HOST)||ids.length<LINEUP_MIN||ids.length>limit)return false;
- if(!ids.every(id=>typeof id==='string'&&isOwned(id)))return false;
+ if(!ids.every(id=>typeof id==='string'&&poolById.has(id)&&isOwned(id)))return false;
  state.save.roster.lineups[city]=[FIXED_HOST,...ids.filter(id=>id!==FIXED_HOST)];store();return true;
 }
 const hostToughness=(host,city)=>Math.round(host.base/(1-.08*state.save.crew.tolerance-.05*state.save.city[city].train));
-const key='happyHostClub_v1';
+const key='happyHostClub_v1',legacyCoopKey='happyHostClub_coop_v1';
 const shops=[
  [['walk','歩行速度',[160,280,420],'+'+Math.round(TUNE.walkPerLevel*100)+'% / 段階','a'],['pour','注ぐ速度',[160,280,430],'バーの作業時間を短縮','q'],
   ['tray','トレイ',[260],'持てるグラス +1','c'],['bonus','会計・満足度',[140,240,360],'会計時の満足度 +4 / 段階','heart']],
@@ -483,9 +495,9 @@ const shops=[
   ['floorStaff','黒服を追加雇用',[160],'出迎えと卓拭きを２人で分担','people',6],
   ['barStaff','バーテンダーを強化',[180,290],'移動と補充を短縮','w',19]]
 ];
-const staffItems=city=>shops[3].map(item=>item[0]==='hire'&&rosters[city].length===5
+const staffItems=city=>shops[3].map(item=>item[0]==='hire'&&districtCast(city).length===5
  ? [item[0],item[1],[...item[2],220],...item.slice(3)] : item);
-const hostCount=(city,levels)=>3+int(levels.hire,rosters[city].length-3);
+const hostCount=(city,levels)=>3+int(levels.hire,districtCast(city).length-3);
 // Guests, time limit, arrival interval, patience, conversation seconds, extra-order cadence.
 const bands=[
  [[3,85,13,45,15,0],[4,90,10,42,15,0],[5,97,9,39,15,0],[4,92,12,43,16,0],[5,102,9,39,16,0],[6,110,8,36,16,0]],
@@ -524,11 +536,19 @@ const stageOrders=[
  ['yqcbhycv','hhwbcqyuvbp','ffffffbupwv','xxxxubvp','bqbyxbpfhvc','bbfbybuqvpbh']
 ];
 function config(city,stage,endless=false,easy=false){
- const baseStage=Math.min(stage,LEGACY_STAGES-1),depth=endless?0:stage-baseStage;
- let [guests,time,interval,patience,talk,extra]=bands[city][baseStage];
+ const snow=city===LEGACY_CITIES;
+ const late=!endless&&(snow||stage>=PLAN_A_STAGES);
+ const baseStage=snow?LEGACY_STAGES-1:Math.min(stage,LEGACY_STAGES-1);
+ const depth=endless?0:snow?6+Math.floor(stage/5):Math.min(stage,PLAN_A_STAGES-1)-baseStage;
+ const doubleBottle=late;
+ const wave=late?(snow||stage>=16?3:2):0;
+ const balanceCity=Math.min(city,LEGACY_CITIES-1);
+ let [guests,time,interval,patience,talk,extra]=bands[balanceCity][baseStage];
+ const planAFinalGoal=Math.ceil((guests+Math.ceil((PLAN_A_STAGES-LEGACY_STAGES)/2))*.62);
  // Keep feature introductions at their original district and stage.
- const rank=city*LEGACY_STAGES+baseStage;
- const progressionRank=city*STAGES+stage;
+ const rank=Math.min(city,LEGACY_CITIES-1)*LEGACY_STAGES+baseStage;
+ const progressionRank=snow?LEGACY_CITIES*STAGES+stage:stage<PLAN_A_STAGES?city*PLAN_A_STAGES+stage:
+  LEGACY_CITIES*PLAN_A_STAGES+city*(STAGES-PLAN_A_STAGES)+stage-PLAN_A_STAGES;
  if(rank>=8){time+=30;talk+=4;}
  if(rank===5){time+=12;talk+=3;}
  const equipmentRank=Math.min(23,rank+depth);
@@ -543,17 +563,25 @@ function config(city,stage,endless=false,easy=false){
   talk+=expanded.talk;
   extra=Math.max(2,5-Math.floor(depth/2));
  }
- return {city,stage,rank,progressionRank,depth,equipmentRank,endless,easy,guests,time,interval,patience,
-  satisfaction:depth?expanded.satisfaction[city]-Math.max(0,depth-3)*expanded.satisfactionLateDrop:TUNE.stars[Math.floor(rank/8)],
-  topServed:guests-Number(depth>=expanded.lossAllowanceFrom)-Number(depth>=(city>=2?expanded.lossAllowanceFrom:STAGES-LEGACY_STAGES-1)),
-  salesTarget:depth?Math.ceil(guests*expanded.salesPerGuest[city]/10)*10:0,
-  tables:endless?6:city===0&&depth>=4?5:TUNE.tables[rank],talk,extra,
+ if(late){
+  const pressure=snow?8+Math.floor(stage/4):1+Math.floor((stage-PLAN_A_STAGES)/2);
+  guests+=Math.ceil(pressure/2);
+  interval=Math.max(snow?7:5.8,interval-pressure*.18);
+  patience-=pressure*.8;
+  time+=14+pressure*3;
+ }
+ const goal=late?Math.max(planAFinalGoal,Math.ceil(guests*.58)):Math.max(2,Math.ceil(guests*.62));
+ return {city,stage,rank,progressionRank,depth,equipmentRank,endless,easy,guests,time,interval,patience,doubleBottle,wave,snow,
+  satisfaction:depth?expanded.satisfaction[balanceCity]-Math.max(0,depth-3)*expanded.satisfactionLateDrop:TUNE.stars[Math.floor(rank/8)],
+  topServed:guests-Number(depth>=expanded.lossAllowanceFrom)-Number(depth>=(city>=2?expanded.lossAllowanceFrom:PLAN_A_STAGES-LEGACY_STAGES-1)),
+  salesTarget:depth?Math.ceil(guests*(expanded.salesPerGuest[balanceCity]+(late?15:0))/10)*10:0,
+  tables:endless||snow?6:city===0&&depth>=4?5:TUNE.tables[rank],talk,extra,
   drunkenness:endless||rank>=3,collapse:endless||rank>=4,prefs:rank>=2,nominations:rank>=9,
   drinks:Object.keys(drinks).filter(key=>drinks[key].rank<=(depth?equipmentRank:rank)),
-  goals,tutorial:endless?null:intros[city+'-'+stage]||null,goal:Math.max(2,Math.ceil(guests*.62))};
+  goals,tutorial:endless?null:intros[city+'-'+stage]||null,goal};
 }
-const helpOpen=c=>c.city===3&&(c.endless||c.stage>=2);
-const extraStockOpen=c=>c.city===3&&(c.endless||c.stage>=1);
+const helpOpen=c=>c.city>=3&&(c.endless||c.stage>=2||c.snow)||c.doubleBottle;
+const extraStockOpen=c=>c.city>=3&&(c.endless||c.stage>=1||c.snow)||c.doubleBottle;
 const int=(n,max)=>Number.isFinite(n)?Math.max(0,Math.min(max,Math.floor(n))):0;
 const safeJSON=text=>JSON.parse(text,(key,value)=>['__proto__','constructor','prototype'].includes(key)?undefined:value);
 function readSave(storageKey){
@@ -564,30 +592,32 @@ function readSave(storageKey){
 }
 function load(data=readSave(key)){
  const levels=(source,items)=>({...source,...Object.fromEntries(items.map(([id,,cost])=>[id,int(source?.[id],cost.length)]))});
- const legacyDistricts=Array.from({length:4},(_,i)=>data?.legacyDistricts?.[i]===true||
-  (i>0&&data?.clear?.[i-1]?.length===LEGACY_STAGES&&data.clear[i-1][LEGACY_STAGES-1]>0));
- const legacyEndless=Array.from({length:4},(_,i)=>data?.legacyEndless?.[i]===true||
+ const legacyDistricts=Array.from({length:CITY_COUNT},(_,i)=>data?.legacyDistricts?.[i]===true||
+  (i>0&&i<LEGACY_CITIES&&data?.clear?.[i-1]?.length===LEGACY_STAGES&&data.clear[i-1][LEGACY_STAGES-1]>0));
+ const legacyEndless=Array.from({length:CITY_COUNT},(_,i)=>data?.legacyEndless?.[i]===true||
   (Array.isArray(data?.clear?.[i])&&data.clear[i].length===LEGACY_STAGES&&data.clear[i].every(stars=>stars>=1)));
  const save={...data,legacyDistricts,legacyEndless,coins:int(data?.coins,1e9),himeSeen:data?.himeSeen===true,tutorialSeen:data?.tutorialSeen===true,drinkTips:{...data?.drinkTips,hotPour:data?.drinkTips?.hotPour??data?.drinkTips?.w,shake:data?.drinkTips?.shake??data?.drinkTips?.k},keys:int(data?.keys,9),sound:data?.sound!==false,
  seenGuides:{...data?.seenGuides},
- clear:Array.from({length:4},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.clear?.[i]?.[j],3))),
- fails:Array.from({length:4},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.fails?.[i]?.[j],1e6))),
- endless:Array.from({length:4},(_,i)=>({...data?.endless?.[i],served:int(data?.endless?.[i]?.served,1e9),score:int(data?.endless?.[i]?.score,1e9)})),
- crew:levels({...data?.crew,tolerance:data?.crew?.tolerance??data?.crew?.stamina},shops[1]),host:levels({...data?.host,pour:data?.host?.pour??data?.host?.speed},shops[0]),city:Array.from({length:4},(_,i)=>{
+ clear:Array.from({length:CITY_COUNT},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.clear?.[i]?.[j],3))),
+ fails:Array.from({length:CITY_COUNT},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.fails?.[i]?.[j],1e6))),
+ endless:Array.from({length:CITY_COUNT},(_,i)=>({...data?.endless?.[i],served:int(data?.endless?.[i]?.served,1e9),score:int(data?.endless?.[i]?.score,1e9)})),
+ crew:levels({...data?.crew,tolerance:data?.crew?.tolerance??data?.crew?.stamina},shops[1]),host:levels({...data?.host,pour:data?.host?.pour??data?.host?.speed},shops[0]),city:Array.from({length:CITY_COUNT},(_,i)=>{
   const old=data?.city?.[i];
   return levels({...old,pots:Math.max(int(old?.pots,1),int(old?.hotwine,1))},[...shops[2],...staffItems(i)]);
  })};
  save.roster=normalizeRoster(data?.roster,save);
  return save;
 }
-const planBackupKey='happyHostClub_backup_pre_planA_v1';
+const planBackupKey='happyHostClub_backup_pre_planA_v1',expandBackupKey='happyHostClub_backup_pre_expand_v1';
+const needsExpansion=data=>Array.isArray(data?.clear)&&(data.clear.length<CITY_COUNT||
+ data.clear.some(row=>Array.isArray(row)&&row.length<STAGES));
 let saveBackupReady=false,progressRaw,initialProgress=null;
 try{
  progressRaw=localStorage.getItem(key);
  initialProgress=JSON.parse(progressRaw);
 }catch{}
 function canWriteProgress(){
- if(previewMode)return false;
+ if(previewMode||coopMode)return false;
  if(saveBackupReady)return true;
  try{
   const raw=localStorage.getItem(key);
@@ -595,9 +625,10 @@ function canWriteProgress(){
   if(raw!==null){
    const data=JSON.parse(raw);
    if(!data||typeof data!=='object'||Array.isArray(data))return false;
-   if(localStorage.getItem(planBackupKey)===null){
-    localStorage.setItem(planBackupKey,raw);
-    if(localStorage.getItem(planBackupKey)!==raw)return false;
+   const backups=needsExpansion(data)?[planBackupKey,expandBackupKey]:[planBackupKey];
+   for(const backup of backups)if(localStorage.getItem(backup)===null){
+    localStorage.setItem(backup,raw);
+    if(localStorage.getItem(backup)!==raw)return false;
    }
   }
   saveBackupReady=true;
@@ -605,7 +636,7 @@ function canWriteProgress(){
  return saveBackupReady;
 }
 canWriteProgress();
-const state={screen:'title',save:load(initialProgress),city:0,stage:0,shift:null,paused:false,orientationPaused:portrait.matches,tab:0,timeScale:1,result:null,rosterUi:null};
+const state={screen:coopMode?'coopLobby':'title',save:load(initialProgress),city:0,stage:0,shift:null,paused:false,orientationPaused:portrait.matches,tab:0,timeScale:1,result:null,rosterUi:null};
 function keepsSaveFields(previous,next){
  return !previous||typeof previous!=='object'||Object.entries(previous).every(([id,value])=>
   (Array.isArray(previous)&&(!value||typeof value!=='object'))||
@@ -628,6 +659,71 @@ function store(){
  }catch{}
 }
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(v,b));
+if(!previewMode&&!coopMode&&needsExpansion(initialProgress))store();
+const coopBackupKey='happyHostClub_backup_pre_coop_sync_v1';
+function mergeCoopRecords(save,legacy){
+ for(let city=0;city<CITY_COUNT;city++){
+  const row=save.clear[city];
+  for(let stage=0;stage<STAGES;stage++){
+   row[stage]=Math.max(int(row[stage],3),int(legacy?.clear?.[city]?.[stage],3));
+   const score=int(legacy?.highScores?.[city]?.[stage],1e9);
+   if(score)recordStageScore(save,city,stage,score);
+  }
+  for(const id of ['served','score']){
+   save.endless[city][id]=Math.max(int(save.endless[city][id],1e9),int(legacy?.endless?.[city]?.[id],1e9));
+  }
+ }
+}
+function recordStageScore(save,city,stage,score){
+ save.highScores??=[];
+ save.highScores[city]??=[];
+ save.highScores[city][stage]=Math.max(int(save.highScores[city][stage],1e9),score);
+}
+function mergeCoopProgress(update=()=>{}){
+ try{
+  const raw=localStorage.getItem(key),previous=JSON.parse(raw);
+  if(raw!==null&&(!previous||typeof previous!=='object'||Array.isArray(previous)))return false;
+  const normalized=load(previous);
+  const next=JSON.parse(raw)??{};
+  // Update only the shared progress fields. Keep raw roster, upgrades and extension data.
+  const extend=(raw,base)=>[...base.map((value,i)=>raw?.[i]??value),...(Array.isArray(raw)?raw.slice(base.length):[])];
+  next.clear=extend(next.clear,normalized.clear).map((row,city)=>
+   city<CITY_COUNT?extend(row,normalized.clear[city]):row);
+  next.endless=extend(next.endless,normalized.endless);
+  next.seenGuides={...next.seenGuides};
+  if(needsExpansion(previous)){
+   next.legacyDistricts=extend(next.legacyDistricts,normalized.legacyDistricts)
+    .map((value,i)=>normalized.legacyDistricts[i]||value);
+   next.legacyEndless=extend(next.legacyEndless,normalized.legacyEndless)
+    .map((value,i)=>normalized.legacyEndless[i]||value);
+   next.fails=extend(next.fails,normalized.fails).map((row,city)=>
+    city<CITY_COUNT?extend(row,normalized.fails[city]):row);
+   next.city=extend(next.city,normalized.city);
+  }
+  mergeCoopRecords(next,readSave(legacyCoopKey));
+  update(next);
+  const serialized=JSON.stringify(next);
+  if(raw!==null&&!keepsSaveFields(previous,JSON.parse(serialized)))return false;
+  const changed=JSON.stringify(previous)!==serialized;
+  if(!previewMode&&changed){
+   const backups=raw===null?[]:[coopBackupKey,planBackupKey,...(needsExpansion(previous)?[expandBackupKey]:[])];
+   for(const backup of backups)if(localStorage.getItem(backup)===null){
+    localStorage.setItem(backup,raw);
+    if(localStorage.getItem(backup)!==raw)return false;
+   }
+   if(localStorage.getItem(key)!==raw)return false;
+   localStorage.setItem(key,serialized);
+  }
+  state.save=load(next);
+  return true;
+ }catch{return false;}
+}
+function refreshCoopSave(persist=false){
+ const previous=readSave(key),legacy=readSave(legacyCoopKey);
+ state.save=load(previous);
+ mergeCoopRecords(state.save,legacy);
+ if(persist&&(needsExpansion(previous)||legacy))mergeCoopProgress();
+}
 let audio,gesture=false,fade=0,hits=[];
 function beep(freq=500,duration=.075,delay=0){
  if(!audio||!state.save.sound)return;
@@ -652,6 +748,44 @@ const cast=[
  ['菜緒','#925135','#703d32','#2e2430','#564155','#75cbb7','また会いに来るね♪',2]
 ].map(([name,skin,shade,hair,light,dress,thanks,style])=>({name,skin,shade,hair,light,dress,thanks,style}));
 const ownerLook={...hostLook,dress:'#2e3958',tie:'#e9b746',hair:'#292534'};
+const coopOwnerLooks=[{...ownerLook,dress:'#9a682d'},{...ownerLook,dress:'#237960',tie:'#84e8bd'}];
+const playerFields=['owner','tray','trayQuality','trayAt','trayIds','nextItemId','ingredient',
+ 'selectedHost','selection','escort','orderSelection','trayFullUntil','discard','rackFillArmed',
+ 'rackDiscard','rackDiscardMode','notice','trayNotice'];
+function playerFieldsFrom(s){
+ return Object.fromEntries(playerFields.map(key=>[key,s[key]]));
+}
+// The original game functions operate on the active owner's fields. Tables, guests and equipment remain shared.
+function withPlayer(s,player,fn){
+ if(!s.coopPlayers||s.activePlayer===player)return fn();
+ const previous=s.activePlayer;
+ Object.assign(s.coopPlayers[previous],playerFieldsFrom(s));
+ Object.assign(s,s.coopPlayers[player],{activePlayer:player});
+ try{return fn();}
+ finally{
+  Object.assign(s.coopPlayers[player],playerFieldsFrom(s));
+  Object.assign(s,s.coopPlayers[previous],{activePlayer:previous});
+ }
+}
+function eachPlayer(s,fn){
+ if(!s.coopPlayers){fn();return;}
+ const active=s.activePlayer;
+ fn();
+ for(const player of Object.keys(s.coopPlayers).map(Number)){
+  if(player!==active)withPlayer(s,player,fn);
+ }
+}
+function addCoopPlayer(s,id){
+ if(s.coopPlayers[id])return;
+ const [x,y]=ownerHome();
+ s.coopPlayers[id]={...Object.fromEntries(playerFields.map(key=>[key,undefined])),
+  owner:{...actor(x+(id===0?-42:42),y,coopOwnerLooks[id]),job:null,queue:[],trail:[]},
+  tray:[],trayQuality:[],trayAt:[],trayIds:[],nextItemId:0,ingredient:null,
+  selectedHost:null,selection:{guest:null},escort:null,trayFullUntil:0,discard:null};
+}
+const allOwners=s=>s.coopPlayers?Object.keys(s.coopPlayers).map(Number).map(id=>
+ id===s.activePlayer?s.owner:s.coopPlayers[id].owner):[s.owner];
+const sharedJobs=s=>s.coopPlayers?allOwners(s).flatMap(o=>[o.job,...o.queue]):ownerJobs(s);
 function equipment(rank){
  const [,coolers,warmers,wheels,bottles]=TUNE.equip.findLast(([from])=>from<=rank);
  return {coolers,warmers,wheels,bottles};
@@ -683,7 +817,7 @@ const FIXTURES={
  ...Object.fromEntries(rackSlots.map((id,i)=>[id,{name:'作り置き棚',open:s=>i<s.rack.length}])),
  'rack-discard-mode':{open:s=>s.rack.length>0},
  'bartender-priority':{open:s=>s.staff.some(a=>a.role==='bartender')},
- tower:{open:s=>s.cfg.rank>=towerRank}
+ tower:{open:s=>s.cfg.rank>=towerRank||s.cfg.wave>0}
 };
 const rows=(ids,x,y,columns,spacing=76)=>Object.fromEntries(ids.map((id,i)=>[id,[x+i%columns*spacing,y+Math.floor(i/columns)*76,72,72]]));
 const waitingLimit=5;
@@ -782,12 +916,15 @@ function seedValue(seed,index){
  value=Math.imul(value^(value>>>15),0x735a2d97);
  return ((value^(value>>>15))>>>0)/4294967296;
 }
-const cityCleared=i=>allUnlocked||previewMode||state.save.legacyEndless[i]||state.save.clear[i].every(stars=>stars>=1);
-const cityOpen=c=>valid(c,4)&&(allUnlocked||previewMode||c===0||state.save.clear[c-1][STAGES-1]>0||state.save.legacyDistricts[c]||
+const districtFinal=city=>city<LEGACY_CITIES?PLAN_A_STAGES-1:STAGES-1;
+const cityCleared=i=>allUnlocked||previewMode||state.save.legacyEndless[i]||
+ state.save.clear[i].slice(0,districtFinal(i)+1).every(stars=>stars>=1);
+const cityOpen=c=>valid(c,CITY_COUNT)&&(allUnlocked||previewMode||c===0||state.save.clear[c-1][c===LEGACY_CITIES?STAGES-1:PLAN_A_STAGES-1]>0||state.save.legacyDistricts[c]||
  state.save.clear.slice(c).some(stages=>stages.some(Boolean)));
-const stageOpen=(c,i)=>valid(c,4)&&valid(i,STAGES)&&(allUnlocked||previewMode||
+const stageOpen=(c,i)=>valid(c,CITY_COUNT)&&valid(i,STAGES)&&(allUnlocked||previewMode||
  (i===0?cityOpen(c):state.save.clear[c][i-1]>0||state.save.clear[c].slice(i).some(Boolean)));
-const nextStage=(c,i)=>i<STAGES-1?[c,i+1]:c<3?[c+1,0]:null;
+const nextStage=(c,i)=>i<STAGES-1?[c,i+1]:c===LEGACY_CITIES-1?[c+1,0]:null;
+const districtUnlockAfter=(c,i)=>c<LEGACY_CITIES-1&&i===PLAN_A_STAGES-1?[c+1,0]:null;
 const canEasy=(c,i)=>state.save.fails[c][i]>=TUNE.easyAfter;
 const actor=(x,y,look)=>({x,y,look,face:1,step:0,moving:false});
 const valid=(n,max)=>Number.isInteger(n)&&n>=0&&n<max;
@@ -798,15 +935,17 @@ function closeTutorial(){
  state.save.tutorialSeen=true;store();screen(state.tutorial.back);
 }
 function startStage(city,stage){
+ if(coopMode)return startCoopStage(city,stage);
  if(!stageOpen(city,stage))return false;
  state.city=city;state.stage=stage;
  launchStage(config(city,stage,false,state.screen==='pre'&&state.easy&&canEasy(city,stage)));
  return true;
 }
 function startEndless(city){
- if(!valid(city,4)||!cityCleared(city))return false;
- state.city=city;state.stage=STAGES-1;
- launchStage(config(city,STAGES-1,true));
+ if(coopMode&&valid(city,CITY_COUNT))return startCoopStage(city,districtFinal(city),true);
+ if(!valid(city,CITY_COUNT)||!cityCleared(city))return false;
+ state.city=city;state.stage=districtFinal(city);
+ launchStage(config(city,state.stage,true));
  return true;
 }
 // 出演人数に合わせてベンチの中央から均等に配置する。
@@ -840,6 +979,14 @@ function beginShift(cfg,upgrades=startingUpgrades(),tableCount=forcedTables??cfg
   intro:cfg.tutorial?{title:cfg.tutorial[0],text:cfg.tutorial[1],until:6}:null,
   elapsed:0,nextSnapshot:TUNE.runSaveInterval,nextArrival:0,arrived:0,served:0,lost:0,sales:0,satisfied:0,effects:[],notice:null,
   towerUsed:false,towerUntil:0,trayFullUntil:0,discard:null,stationHint:cfg.tutorial?.[2]??null};
+ if(coopMode){
+  const s=state.shift;
+  s.activePlayer=localCoopPlayer;
+  s.coopPlayers={[localCoopPlayer]:playerFieldsFrom(s)};
+  s.owner.x+=localCoopPlayer===0?-42:42;
+  s.owner.look=coopOwnerLooks[localCoopPlayer];
+  if(cfg.coopChallenge&&coopSession?.net.status==='connected')addCoopPlayer(s,1);
+ }
  state.result=null;screen('play');arrive(state.shift);
 }
 function notify(s,text){s.notice={text,until:s.elapsed+2.5};}
@@ -864,7 +1011,10 @@ function greetTarget(b,staff=false){
 }
 function firstDrink(c,i){
  if(c.endless)return c.drinks[(i+LEGACY_STAGES-1)%c.drinks.length];
- if(!c.depth)return stageOrders[c.city][c.stage][i];
+ if(!c.depth){
+  const orders=stageOrders[c.city][c.stage];
+  return orders[c.coopChallenge?i%orders.length:i];
+ }
  const processes='vbphufx'.split('').filter(key=>c.drinks.includes(key));
  const regular='qcwvy'.split('').filter(key=>c.drinks.includes(key));
  const menu=i%(c.depth<4?3:4)===0?regular:processes;
@@ -873,7 +1023,7 @@ function firstDrink(c,i){
 const guestLook=(cfg,id)=>cast[(id+cfg.city*2+cfg.stage)%cast.length];
 const himeLook=look=>({...look,dress:'#ad327c',trim:'#ffe3a0'});
 const waveOffset=(cfg,i)=>{
- const [every,first,second=first]=cfg.depth?[6,2,2]:TUNE.waves[cfg.rank]??[1,1];
+ const [every,first,second=first]=cfg.wave?[cfg.snow?4:6,cfg.wave]:cfg.depth?[6,2,2]:TUNE.waves[cfg.rank]??[1,1];
  const size=Math.floor((i+1)/every)%2?first:second;
  const position=(i-every+1)%every;
  return size>1&&i>=every-1&&position<size?position:0;
@@ -885,6 +1035,8 @@ function guestIsHime(s,i){
  if(s.forceHime)return true;
  if(c.endless)return c.rank>=TUNE.hime.firstRank&&
   (i+1)%Math.max(2,TUNE.hime.endlessEvery-Math.floor(ramp(s)/3))===0;
+ if(c.doubleBottle&&(i===0||c.snow&&i%5===0))return true;
+ if(c.snow&&!c.endless)return false;
  if(c.depth)return c.drinks.includes('p')&&i>=2&&(i+1)%Math.max(3,7-c.depth)===0;
  return TUNE.hime.schedule[c.rank]?.includes(i+1)??false;
 }
@@ -900,6 +1052,7 @@ function guestOrderKeys(s,i,hime=guestIsHime(s,i)){
  const drink=firstDrink(c,orderIndex);
  if(hime){
   const count=c.depth>=4||c.rank>=TUNE.hime.twoHostRank?3:2,mix=TUNE.hime.orderMix.slice(0,count).filter(key=>c.drinks.includes(key));
+  if(c.doubleBottle)return ['b','b',mix.find(key=>key!=='b')??'c'];
   if(introGuest&&!mix.includes(drink))mix[count-1]=drink;
   return mix;
  }
@@ -925,11 +1078,14 @@ function arrive(s){
  const [waitX,waitY]=waitXY(s.waiting.length);
  const b={...actor(waitX,roomLayout().wait?.entryY??waitY,look),id:i,name:look.name,hime,pref,nominate,orders,talk:0,
   patience,maxPatience:patience,satisfaction:65,reserved:false};
+ if(c.wave&&i+1<c.guests&&arrivalGap(c,i+1)===0&&arrivalGap(c,i)!==0)
+  s.waveUntil=s.elapsed+4;
  const interval=Math.max(3,c.interval-ramp(s)*.65)*(c.easy?TUNE.easyInterval:1);
  s.nextArrival=(i===0?s.elapsed:s.nextArrival)+interval*arrivalGap(c,i+1)*(s.seed==null?1:.88+.24*seedValue(s.seed,1000+i));
  if(c.rank>=1&&(c.endless||s.arrived<c.guests))s.preview={key:guestOrderKeys(s,s.arrived)[0],keys:[s.arrived,s.arrived+1]
   .filter(index=>c.endless||index<c.guests).map(index=>guestOrderKeys(s,index)[0]),
-  wave:1+Number(arrivalGap(c,s.arrived+1)===0)+Number(arrivalGap(c,s.arrived+2)===0&&arrivalGap(c,s.arrived+1)===0),at:s.nextArrival};
+  wave:1+Number((!c.wave||s.arrived+1<c.guests)&&arrivalGap(c,s.arrived+1)===0)+
+   Number((!c.wave||s.arrived+2<c.guests)&&arrivalGap(c,s.arrived+2)===0&&arrivalGap(c,s.arrived+1)===0),at:s.nextArrival};
  else s.preview=null;
  if(s.waiting.length>=waitingLimit){loseGuest(s);return;}
  s.waiting.push(b);
@@ -955,7 +1111,8 @@ function greet(s,b){
 function reserveTable(s,t){
  const b=s.escort?.id===s.selection.guest?s.escort:s.waiting.find(b=>b.id===s.selection.guest);
  if(!b){notify(s,'先に受付のお客様を選び、この卓をタップしてください');return;}
- const vip=s.cfg.rank>=TUNE.hime.firstRank&&s.tables.find(table=>table.slot===0&&table.phase==='free');
+ const vip=s.cfg.doubleBottle&&layoutName==='U'?s.tables.find(table=>table.id===4&&table.phase==='free'):
+  s.cfg.rank>=TUNE.hime.firstRank&&s.tables.find(table=>table.slot===0&&table.phase==='free');
  if(b.hime&&vip)t=vip;
  t.phase='reserved';t.reservedAt=s.elapsed;t.guest=b;t.helpUsed=false;t.hostsNeeded=b.hime&&(s.cfg.depth>=4||s.cfg.rank>=TUNE.hime.twoHostRank)?2:1;
  s.selection.guest=null;
@@ -1047,11 +1204,16 @@ function updateTableHosts(s,t,dt){
 const seatedCount=t=>t.hosts.filter(h=>h.state==='talk').length;
 function enqueue(s,job){s.owner.queue.push(job);}
 function releaseJob(s,j){
+ if(s.coopPlayers&&j.kind==='deliver'&&j.started){
+  j.table.cork=null;
+  const wheel=j.key==='f'&&s.wheels.find(m=>m.phase==='set'&&m.table===j.table.id);
+  if(wheel)Object.assign(wheel,emptyPot());
+ }
  if(j.slot)j.slot.pending=false;
  if(j.pot)j.pot.pending=false;
  if(j.machine){
   j.machine.pending=false;
-  if(j.toRack&&j.machine.phase==='empty')Object.assign(j.machine,emptyPot());
+  if(s.coopPlayers&&j.kind==='machineLoad'||j.toRack&&j.machine.phase==='empty')Object.assign(j.machine,emptyPot());
  }
  if(j.ingredient&&s.ingredient){
   if(j.ingredient.step===0)s.ingredient=null;else s.ingredient.pending=false;
@@ -1071,9 +1233,27 @@ function releaseJob(s,j){
    if(table){releaseHost(table);Object.assign(table,{guest:null,phase:'free',pending:null});}
   }
   guest.reserved=false;guest.moving=false;
- }else if(j.table)j.table.pending=null;
+ }else if(j.table){
+  j.table.pending=null;
+  if(s.coopPlayers&&j.kind==='wheelRecover')j.machine.pending=false;
+ }
 }
 function dropJobs(s,matches){
+ eachPlayer(s,()=>dropPlayerJobs(s,matches));
+}
+function dropPlayerJobs(s,matches){
+ if(s.coopPlayers){
+  for(const job of [...s.owner.queue]){
+   if(!s.owner.queue.includes(job)||!matches(job))continue;
+   s.owner.queue=s.owner.queue.filter(other=>other!==job);
+   releaseJob(s,job);
+  }
+  const job=s.owner.job;
+  if(job&&matches(job)){
+   releaseJob(s,job);s.owner.job=null;s.owner.moving=false;
+  }
+  return;
+ }
  s.owner.queue=s.owner.queue.filter(job=>{
   if(!matches(job))return true;
   releaseJob(s,job);return false;
@@ -1101,7 +1281,10 @@ function trayRoom(s,key,consume=false){
 }
 function addGlass(s,key,quality='direct',machine=null){
  s.tray.push(key);s.trayQuality.push(quality);s.trayAt.push(s.elapsed);s.trayIds.push(s.nextItemId++);
- if(machine)machine.phase='carried';
+ if(machine){
+  machine.phase='carried';
+  if(s.coopPlayers)machine.carrier=s.activePlayer;
+ }
  if(!(s.trayNotice?.detail&&s.trayNotice.until>s.elapsed))trayNotice(s,'トレイに追加');
  beep(820);
 }
@@ -1109,7 +1292,7 @@ function takeGlass(s,index,delivering=false){
  const [key]=s.tray.splice(index,1);s.discard=null;
  s.trayAt.splice(index,1);s.trayIds.splice(index,1);
  if(key==='f'&&!delivering){
-  const wheel=s.wheels.find(m=>m.phase==='carried');
+  const wheel=s.wheels.find(m=>m.phase==='carried'&&(!s.coopPlayers||m.carrier===s.activePlayer));
   if(wheel)Object.assign(wheel,emptyPot());
  }
  return s.trayQuality.splice(index,1)[0];
@@ -1250,7 +1433,13 @@ function updateMachines(s){
    }
    Object.assign(m,{phase:'ready',quality:m.key==='b'?'cold':'good'});beep(850);
   }
-  if(m.key==='v'&&m.phase==='ready'&&!m.pending&&hasRoom(s,'v')){addGlass(s,'v','good');Object.assign(m,emptyPot());continue;}
+  if(m.key==='v'&&m.phase==='ready'&&!m.pending){
+   const collect=()=>{
+    if(hasRoom(s,'v')){addGlass(s,'v','good');Object.assign(m,emptyPot());}
+   };
+   if(!s.coopPlayers)collect();
+   else if(s.coopPlayers[m.loader])withPlayer(s,m.loader,collect);
+  }
   if(m.key==='b'&&age>=spec.sec+TUNE.coolerHold)Object.assign(m,{phase:'warm',quality:'warm'});
  }
  for(const m of s.wheels){
@@ -1283,7 +1472,7 @@ function orderState(s,t,o){
  if(o.status==='served')return 'done';
  if(o.status==='missed')return 'late';
  if(o.status==='upcoming')return 'wait';
- if(t.call?.order===t.guest.orders.indexOf(o)||ownerJobs(s).some(j=>j?.order===o)||t.wheel?.phase==='running'&&t.guest.orders[t.wheel.order]===o)return 'prep';
+ if(t.call?.order===t.guest.orders.indexOf(o)||sharedJobs(s).some(j=>j?.order===o)||t.wheel?.phase==='running'&&t.guest.orders[t.wheel.order]===o)return 'prep';
  const machines=orderMachines(s,o).filter(m=>matchesOrder(m,t,o)&&!m.pending);
  if(itemFor(s,o.key)>=0||machines.some(m=>['ready','warm','warning','loaded'].includes(m.phase))||
   s.rack.some(slot=>slot?.key===o.key&&!slot.pending))return 'ready';
@@ -1458,7 +1647,7 @@ function finishCork(s,j,result){
  t.cork=null;t.pending=null;s.owner.job=null;t.corkBurst={at:s.elapsed,perfect:result==='perfect'};
  effect(s,result==='perfect'?'ポンッ！':'開栓！',t.x,t.y-66);
  const quality=result==='perfect'?'perfect':j.quality==='warm'?'warm':'good';
- if(s.cfg.rank>=TUNE.callRank)t.call={phase:'offer',until:s.elapsed+TUNE.callOffer,hosts:[],order:t.guest.orders.indexOf(o),quality,cold};
+ if(s.cfg.rank>=TUNE.callRank&&!t.call)t.call={phase:'offer',until:s.elapsed+TUNE.callOffer,hosts:[],order:t.guest.orders.indexOf(o),quality,cold};
  else finishServing(s,t,o,quality,{cold});
 }
 function updateCork(s,j){
@@ -1478,7 +1667,7 @@ function missOrder(s,b,o){
 const staffHome=(role,id)=>roomLayout().staffHomes?.[role==='floor'?id:2]??
  (role==='floor'?[466+id*62,487]:[958,481]);
 function makeStaff(cfg,shop){
- const roles=cfg.rank<6?[]:Array(1+shop.floorStaff).fill('floor');
+ const roles=cfg.rank<6&&!cfg.doubleBottle?[]:Array(1+shop.floorStaff).fill('floor');
  if((cfg.equipmentRank??cfg.rank)>=19)roles.push('bartender');
  return roles.map((role,id)=>{
   const home=staffHome(role,id);
@@ -1830,7 +2019,7 @@ function setDrunk(s,h,value,allowCollapse=s.cfg.collapse){
  if(h.stage!=='collapsed'){h.collapsedLeft=0;return;}
  if(previous==='collapsed')return;
  h.collapsedLeft=16;h.moving=false;
- if(s.selectedHost===h.id)s.selectedHost=null;
+ eachPlayer(s,()=>{if(s.selectedHost===h.id)s.selectedHost=null;});
  const assignment=s.tables.find(t=>t.hosts.includes(h)&&h.state!=='talk');
  if(assignment){
   assignment.hosts=assignment.hosts.filter(host=>host!==h);
@@ -1952,7 +2141,7 @@ function advanceJob(s,dt){
    j.step='lemon';j.inputUntil=s.elapsed+TUNE.corkSec;return;
   }
   if(j.key==='f'){
-   const wheel=s.wheels.find(m=>m.phase==='carried');
+   const wheel=s.wheels.find(m=>m.phase==='carried'&&(!s.coopPlayers||m.carrier===s.activePlayer));
    if(!wheel){releaseJob(s,j);o.job=null;return;}
    Object.assign(wheel,{phase:'set',table:t.id});
   }
@@ -1997,6 +2186,7 @@ function complete(s,j){
   Object.assign(j.machine,{at:s.elapsed,pending:false,phase:j.key==='f'?'loaded':spec.phase,
    forOrder:j.forOrder,progress:j.key==='f'?1:0,loaded:j.key==='f'?TUNE.wheelRun/TUNE.wheelShot:0,quality:'good'});
   if(j.toRack)j.machine.rackIndex=j.rackIndex;
+  if(s.coopPlayers)j.machine.loader=s.activePlayer;
   if(j.carry)addGlass(s,j.key,'good',j.machine);
   return;
  }
@@ -2051,23 +2241,41 @@ function finishShift(){
  for(const h of s.hosts)if(h.state==='calling')h.state='returning';
  s.callState=newCall();s.comboState=newCombo();
  for(const m of [...s.pots,...machineGroups(s).flat()])Object.assign(m,emptyPot());
- s.owner.job=null;s.owner.queue=[];s.staff.forEach(a=>{a.job=null;});
- s.tray=[];s.trayAt=[];s.trayQuality=[];s.trayIds=[];
+ eachPlayer(s,()=>{
+  s.owner.job=null;s.owner.queue=[];
+  s.tray=[];s.trayAt=[];s.trayQuality=[];s.trayIds=[];
+ });
+ s.staff.forEach(a=>{a.job=null;});
  const score=Math.max(0,s.sales-s.wasteCost);
  discardRun();
- const next=nextStage(c.city,c.stage),wasOpen=next&&stageOpen(...next);
+ const next=[nextStage(c.city,c.stage),districtUnlockAfter(c.city,c.stage)].filter(pair=>pair&&!stageOpen(...pair));
  const average=s.served?s.satisfied/s.served:0;
  const gold=c.satisfaction??TUNE.stars[Math.floor(c.rank/8)];
  const servedTarget=c.topServed??c.guests;
  const qualityMet=average>=gold;
- const serviceMet=!c.salesTarget||average>=gold-4&&score>=c.salesTarget&&
+ const prepMet=!(c.coopChallenge?c.soloSalesTarget:c.salesTarget)||
   (s.stats.preparedAhead??0)>=TUNE.expanded.prepTarget;
+ const serviceMet=!c.salesTarget||average>=gold-4&&score>=c.salesTarget&&prepMet;
  let stars=c.endless||s.served<c.goal?0:s.served<servedTarget||!serviceMet?1:
   qualityMet&&c.goals.every(([key,n])=>key==='noLost'?s.lost===0:s.stats[key]>=n)?3:2;
  if(c.easy)stars=Math.min(stars,TUNE.easyStars);
- const payout=score+stars*25;
- let newRecord=false;
- if(!previewMode&&c.endless){
+ const payout=coopMode&&!c.endless&&!stars?0:score+stars*25;
+ let newRecord=false,saved=true;
+ if(coopMode){
+  if(c.endless||stars){
+   saved=mergeCoopProgress(save=>{
+    if(c.endless){
+     const best=save.endless[c.city];
+     newRecord=s.served>best.served||score>best.score;
+     best.served=Math.max(best.served,s.served);best.score=Math.max(best.score,score);
+    }else{
+     save.clear[c.city][c.stage]=Math.max(save.clear[c.city][c.stage],stars);
+     recordStageScore(save,c.city,c.stage,score);
+    }
+    save.coins=int(int(save.coins,1e9)+payout,1e9);
+   });
+  }
+ }else if(!previewMode&&c.endless){
   const best=state.save.endless[c.city];
   newRecord=s.served>best.served||score>best.score;
   best.served=Math.max(best.served,s.served);best.score=Math.max(best.score,score);
@@ -2075,14 +2283,14 @@ function finishShift(){
   state.save.clear[c.city][c.stage]=Math.max(state.save.clear[c.city][c.stage],stars);
   if(!stars)state.save.fails[c.city][c.stage]++;
  }
- if(!previewMode){state.save.coins=int(state.save.coins+payout,1e9);store();}
- const unlocked=next&&!wasOpen&&stageOpen(...next)?next:null;
+ if(!previewMode&&!coopMode){state.save.coins=int(state.save.coins+payout,1e9);store();}
+ const unlocked=next.find(pair=>stageOpen(...pair))??null;
  if(unlocked){state.justUnlocked=unlocked;state.unlockShownUntil=null;}
- state.result={endless:c.endless,served:s.served,score,stars,payout,newRecord,unlocked};
+ state.result={endless:c.endless,served:s.served,score,stars,payout,newRecord,unlocked,...(coopMode?{saved}:{})};
  screen('result');return true;
 }
 function update(s,dt){
- if(state.screen!=='play'||state.paused||portrait.matches||document.hidden)return;
+ if(state.screen!=='play'||state.paused||portrait.matches||!coopMode&&document.hidden)return;
  s.elapsed+=dt;
  if(s.intro&&s.elapsed>=s.intro.until)s.intro=null;
  if(!s.cfg.endless&&s.elapsed>=s.cfg.time){finishShift();return;}
@@ -2102,15 +2310,15 @@ function update(s,dt){
   if(s.elapsed>=s.towerUntil)b.patience-=dt;
   if(b.patience<=0){
    s.waiting=s.waiting.filter(guest=>guest!==b);
-   if(s.selection.guest===b.id)s.selection.guest=null;
+   eachPlayer(s,()=>{if(s.selection.guest===b.id)s.selection.guest=null;});
    loseGuest(s);if(state.screen!=='play')return;
   }else move(b,waitXY(s.waiting.indexOf(b)),190,dt);
  }
  while(state.screen==='play'&&s.elapsed>=s.nextArrival&&(s.cfg.endless||s.arrived<s.cfg.guests))arrive(s);
  if(state.screen!=='play')return;
  if(s.elapsed>s.comboState.until&&s.comboState.count)s.comboState=newCombo();
- updateRack(s);updateTray(s);updateCalls(s,dt);updateMachines(s);
- advanceJob(s,dt);
+ updateRack(s);eachPlayer(s,()=>updateTray(s));updateCalls(s,dt);updateMachines(s);
+ eachPlayer(s,()=>advanceJob(s,dt));
  updateStaff(s,dt);
  dispatchNominees(s);
  for(const t of s.tables){
@@ -2140,7 +2348,7 @@ function update(s,dt){
   updateBubble(s,t,order);
   if(b.talk===1){
    t.bubble=null;
-   const active=s.owner.job;
+   const active=allOwners(s).map(o=>o.job).find(j=>j?.kind==='deliver'&&j.table===t&&j.started);
    const finishing=active?.kind==='deliver'&&active.table===t&&active.started;
    const owned=new Set([finishing?active.order:null,t.call?b.orders[t.call.order]:null,
     t.wheel?.phase==='running'?b.orders[t.wheel.order]:null]);
@@ -2153,8 +2361,9 @@ function update(s,dt){
  }
  for(const t of s.tables)for(const o of t.guest?.orders??[])o.state=orderState(s,t,o);
  s.effects=s.effects.filter(e=>s.elapsed-e.at<(e.score?TUNE.scorePopup:1.75));
- if(!s.cfg.endless&&s.arrived===s.cfg.guests&&!s.waiting.length&&!s.escort&&
-  s.tables.every(t=>t.phase==='free')&&!s.owner.job&&!s.owner.queue.length)finishShift();
+ const escorting=s.escort||s.coopPlayers&&Object.entries(s.coopPlayers).some(([id,p])=>Number(id)!==s.activePlayer&&p.escort);
+ if(!s.cfg.endless&&s.arrived===s.cfg.guests&&!s.waiting.length&&!escorting&&
+  s.tables.every(t=>t.phase==='free')&&allOwners(s).every(o=>!o.job&&!o.queue.length))finishShift();
  if(state.screen==='play'&&s.elapsed>=s.nextSnapshot)snapshotRun();
 }
 const startingUpgrades=()=>{
@@ -2164,48 +2373,63 @@ const startingUpgrades=()=>{
 let transferInput=null,transferCandidate=null,transferMessage='',titleMessage='';
 const updateMessage='ゲームが更新されたため、続きからは使えません';
 function discardRun(){
- if(!canWriteProgress())return;
+ if(coopMode||!canWriteProgress())return;
  try{localStorage.removeItem(runKey);}catch{}
 }
 function readRun(){
- if(previewMode)return null;
+ if(previewMode||coopMode)return null;
  const run=readSave(runKey);
  if(run&&run.build!==BUILD){discardRun();titleMessage=updateMessage;return null;}
- return run?.v===1&&valid(run.city,4)&&valid(run.stage,STAGES)&&Number.isFinite(run.elapsed)&&run.shift?run:null;
+ return run?.v===1&&valid(run.city,CITY_COUNT)&&valid(run.stage,STAGES)&&Number.isFinite(run.elapsed)&&run.shift?run:null;
 }
 function serializeShift(s){
- const jobs=[s.owner.job,...s.owner.queue,...s.staff.map(a=>a.job)].filter(Boolean);
- const guests=new Map([...s.waiting,s.escort,...s.tables.map(t=>t.guest),...jobs.map(j=>j.guest)]
+ const jobs=[...sharedJobs(s),...s.staff.map(a=>a.job)].filter(Boolean);
+ const escorts=s.coopPlayers?Object.entries(s.coopPlayers).map(([id,p])=>Number(id)===s.activePlayer?s.escort:p.escort):[s.escort];
+ const guests=new Map([...s.waiting,...escorts,...s.tables.map(t=>t.guest),...jobs.map(j=>j.guest)]
   .filter(Boolean).map(b=>[b.id,b]));
  // A reserved serving can outlive its rack slot after it expires.
  const slots=[...s.rack],pots=[...s.pots];
  for(const {pot} of jobs)if(pot&&!pots.includes(pot))pots.push(pot);
- for(const slot of [...jobs.flatMap(j=>[j.slot,j.toRack]),s.rackDiscard?.slot]){
+ const discards=[];
+ eachPlayer(s,()=>discards.push(s.rackDiscard?.slot));
+ for(const slot of [...jobs.flatMap(j=>[j.slot,j.toRack]),...discards]){
   if(slot&&!slots.includes(slot))slots.push(slot);
  }
  const encodeJob=j=>j&&{...j,table:j.table?.id,guest:j.guest?.id,host:j.host?.id,
   slot:j.slot&&slots.indexOf(j.slot),toRack:j.toRack&&slots.indexOf(j.toRack),
-  pot:j.pot&&pots.indexOf(j.pot),machine:j.machine&&machineGroups(s).flat().indexOf(j.machine),order:j.order&&j.table.guest.orders.indexOf(j.order)};
- const {effects,notice,trayNotice,absentHost,...rest}=s;
+  pot:j.pot&&pots.indexOf(j.pot),machine:j.machine&&machineGroups(s).flat().indexOf(j.machine),order:j.order&&j.table?.guest?.orders.indexOf(j.order)};
+ const {effects,notice,trayNotice,absentHost,coopPlayers,...rest}=s;
+ const encodeDiscard=p=>p.rackDiscard&&{...p.rackDiscard,slot:slots.indexOf(p.rackDiscard.slot)};
+ const encodeOwner=o=>({...o,job:encodeJob(o.job),queue:o.queue.map(encodeJob),
+  ...(coopPlayers?{trail:o.trail.slice(-60)}:{})});
+ if(coopPlayers){
+  const players={};
+  eachPlayer(s,()=>{
+   players[s.activePlayer]={...playerFieldsFrom(s),owner:encodeOwner(s.owner),escort:s.escort?.id??null,rackDiscard:encodeDiscard(s)};
+  });
+  for(const key of playerFields)delete rest[key];
+  delete rest.activePlayer;
+  Object.assign(rest,{coopPlayers:players,effects});
+ }
  const hosts=s.hosts.map(({name,type,base,special,specialties,bio,line,look,tier,free,price,...actor})=>actor);
- return {...rest,hosts,absentHostId:absentHost?.hid,guests:[...guests.values()].map(({look,orders,...guest})=>({...guest,orders:orders.map(({state,...order})=>order)})),slots,potRefs:pots,pots:s.pots.map((_,i)=>i),rack:s.rack.map((slot,i)=>slot?i:null),
-  waiting:s.waiting.map(b=>b.id),escort:s.escort?.id??null,
+ return {...rest,hosts,absentHostId:absentHost?.hid,guests:[...guests.values()].map(({look,orders,...guest})=>({...guest,orders:coopPlayers?orders:orders.map(({state,...order})=>order)})),slots,potRefs:pots,pots:s.pots.map((_,i)=>i),rack:s.rack.map((slot,i)=>slot?i:null),
+  waiting:s.waiting.map(b=>b.id),
   tables:s.tables.map(t=>({...t,guest:t.guest?.id??null,host:t.host?.id??null,hosts:t.hosts.map(h=>h.id),help:t.help&&{...t.help,host:t.help.host.id},wheel:t.wheel?s.wheels.indexOf(t.wheel):null})),
-  owner:{...s.owner,job:encodeJob(s.owner.job),queue:s.owner.queue.map(encodeJob)},
+  ...(!coopPlayers?{owner:encodeOwner(s.owner),escort:s.escort?.id??null}:{}),
   staff:s.staff.map(a=>({...a,job:encodeJob(a.job)})),
-  rackDiscard:s.rackDiscard&&{...s.rackDiscard,slot:slots.indexOf(s.rackDiscard.slot)}};
+  ...(!coopPlayers?{rackDiscard:encodeDiscard(s)}:{})};
 }
-function resumeShift(snap){
+function resumeShift(snap,player){
  const {guests,slots,potRefs,absentHostId,...s}=snap;
- if(s.cfg.tutorial)s.cfg.tutorial=intros[s.cfg.city+'-'+s.cfg.stage]??null;
+ if(player===undefined&&s.cfg.tutorial)s.cfg.tutorial=intros[s.cfg.city+'-'+s.cfg.stage]??null;
  s.hosts=s.hosts.map(h=>{
-  const profile=h.hid===undefined?rosters[s.cfg.city][h.id]:poolById.get(h.hid);
+  const profile=h.hid===undefined?districtCast(s.cfg.city)[h.id]:poolById.get(h.hid);
   if(!profile)throw new Error('Unknown host');
   return {...profile,...h};
  });
- s.absentHost=poolById.get(absentHostId)??rosters[s.cfg.city][s.hosts.length]??pool.find(h=>!s.hosts.some(active=>active.hid===h.hid));
+ s.absentHost=poolById.get(absentHostId)??districtCast(s.cfg.city)[s.hosts.length]??pool.find(h=>!s.hosts.some(active=>active.hid===h.hid));
  const byGuest=new Map(guests.map(b=>[b.id,{...b,look:b.hime?himeLook(guestLook(s.cfg,b.id)):guestLook(s.cfg,b.id),
-  orders:b.orders.map(o=>({...o,state:'wait'}))}]));
+  orders:b.orders.map(o=>({...o,state:o.state??'wait'}))}]));
  const byTable=new Map(s.tables.map(t=>[t.id,t]));
  const byHost=new Map(s.hosts.map(h=>[h.id,h]));
  const decodeJob=j=>{
@@ -2222,21 +2446,32 @@ function resumeShift(snap){
   t.wheel=s.wheels[t.wheel]??null;
  }
  s.waiting=s.waiting.map(id=>byGuest.get(id));
- s.escort=byGuest.get(s.escort)??null;
+ const decodePlayer=p=>{
+  p.escort=byGuest.get(p.escort)??null;
+  if(p.rackDiscard)p.rackDiscard.slot=slots[p.rackDiscard.slot];
+  p.owner.job=decodeJob(p.owner.job);
+  p.owner.queue=p.owner.queue.map(decodeJob);
+ };
  s.rack=s.rack.map(i=>slots[i]??null);
  s.pots=s.pots.map(i=>potRefs[i]);
- if(s.rackDiscard)s.rackDiscard.slot=slots[s.rackDiscard.slot];
- s.owner.job=decodeJob(s.owner.job);
- s.owner.queue=s.owner.queue.map(decodeJob);
+
+ if(s.coopPlayers){
+  for(const p of Object.values(s.coopPlayers)){
+   Object.assign(p,playerFieldsFrom(p));
+   decodePlayer(p);
+  }
+  s.activePlayer=s.coopPlayers[player]?player:Number(Object.keys(s.coopPlayers)[0]);
+  Object.assign(s,s.coopPlayers[s.activePlayer]);
+ }else decodePlayer(s);
  for(const a of s.staff)a.job=decodeJob(a.job);
- for(const t of s.tables)for(const o of t.guest?.orders??[])o.state=orderState(s,t,o);
+ if(!s.coopPlayers)for(const t of s.tables)for(const o of t.guest?.orders??[])o.state=orderState(s,t,o);
  layoutName=LAYOUT[s.layout]?s.layout:'A';s.layout=layoutName;s.ingredient??=null;
- s.effects=[];s.notice=null;
+ if(!s.coopPlayers){s.effects=[];s.notice=null;}
  s.nextSnapshot=s.elapsed+TUNE.runSaveInterval;
  return s;
 }
 function snapshotRun(){
- if(state.screen!=='play'||!canWriteProgress())return false;
+ if(coopMode||state.screen!=='play'||!canWriteProgress())return false;
  const s=state.shift,{city,stage,endless}=s.cfg,savedAt=Date.now();
  s.nextSnapshot=s.elapsed+TUNE.runSaveInterval;
  try{
@@ -2293,6 +2528,7 @@ function decodeCode(code){
  }catch{return fail('コードを読み込めませんでした');}
 }
 function replaceProgress(data,backup=true){
+ if(coopMode)return {ok:false,reason:'引き継ぎは本編から行ってください'};
  try{
   if(!previewMode){
    if(!canWriteProgress()||localStorage.getItem(key)!==progressRaw)throw new Error();
@@ -2707,7 +2943,8 @@ const roomThemes=[
  {wall:'#694a70',panels:'#48354d',floor:'#c1a6b4',rug:'#9c748b',seat:'#dca5c3',trim:'#8c5376',table:'#f6dfbc',neon:'#ffbadf',mark:'✦'},
  {wall:'#416f68',panels:'#30554f',floor:'#b5cabc',rug:'#709b88',seat:'#acdcca',trim:'#4e8a77',table:'#f8d9b8',neon:'#ffcf9c',mark:'♥'},
  {wall:'#785c48',panels:'#563e37',floor:'#d4bd9d',rug:'#ab8865',seat:'#ebc68f',trim:'#99714d',table:'#fff0ce',neon:'#ffda91',mark:'◆'},
- {wall:'#47577c',panels:'#353e62',floor:'#acb8d0',rug:'#7482a8',seat:'#bdc9eb',trim:'#6778a9',table:'#ffe1c7',neon:'#aaeaff',mark:'⚓'}
+ {wall:'#47577c',panels:'#353e62',floor:'#acb8d0',rug:'#7482a8',seat:'#bdc9eb',trim:'#6778a9',table:'#ffe1c7',neon:'#aaeaff',mark:'⚓'},
+ {wall:'#234353',panels:'#172d45',floor:'#a1b8ce',rug:'#426e86',seat:'#94c8dd',trim:'#376c89',table:'#e7eff8',neon:'#b3f7ff',mark:'❄'}
 ];
 const roomCache=new Map();
 function lounge(s){
@@ -2806,11 +3043,11 @@ function title(){
  box(318,118,644,473,null,'#edc8ba',35,2);
  heart(640,184,2.1);star(590,185,13);star(689,185,13);
  txt(CAST_DISCLAIMER,640,242,16,'#875e74',700,'center',610);
- 
+
  txt('ハッピー',640,307,73,'#663b60',950,'center');
  txt('ホストクラブ',640,392,70,'#86476e',950,'center');
  person(235,546,cast[6],{scale:2.06});person(1051,549,ownerLook,{male:true,tray:['c','q'],scale:2.11});
- 
+
  button('title-start',run?'新しく始める':'タップして開店',444,425,392,72,()=>screen('map'),'pink',23);
  if(run){
   const area=districts[run.city],name=run.endless?'耐久営業':area.stages[run.stage];
@@ -2892,56 +3129,45 @@ function map(){
  button('map-roster','ホスト編成',590,26,200,72,()=>openRoster('map'),'mint');
  button('how-to','遊び方',811,26,163,72,()=>openTutorial('map'));
  districts.forEach(({name,area,shop},i)=>{
-  const x=51+i*296,y=123,selected=state.city===i;
-  const host=rosters[i][0],type=types[host.type];
-  card(x,y,282,110,selected?'#f6c8db':'#fff6e9',selected?'#ba7f9f':'#d0b4ac',17);
-  hostAvatar(x+242,y+101,host,{scale:.72});
-  txt(name,x+14,y+19,22,'#593d56',900);
-  txt(area,x+266,y+19,13,'#76516a',750,'right');
-  txt(shop,x+14,y+42,14,'#76516a',850);
-  txt(host.name+'　'+type.icon+type.name+'・'+names[host.special],x+14,y+63,13,type.color,850);
-  txt(host.bio,x+14,y+81,13,palette.ink,800);
-  txt('「'+host.line+'」',x+14,y+98,12,palette.quiet,750);
-  const open=cityOpen(i);
-  if(!open){
-   box(x,y,282,110,'#35273be6',null,17);
-   lockArt(x+27,y+55);txt(name,x+51,y+37,22,'#fff5e6',900);
-   txt('前の地区の最終面で開放',x+51,y+75,17,'#ffdfaa',800);
-  }
-  hit('city-'+i,x,y,282,110,()=>{
-   if(!open){state.mapNotice='ひとつ前の地区の最終面をクリアすると開放';return;}
+  const x=50+i*238,y=119,selected=state.city===i;
+  const open=cityOpen(i),theme=roomThemes[i];
+  card(x,y,226,88,selected?theme.panels:open?'#fff6e9':'#453748',selected?theme.neon:'#d0b4ac',17);
+  const ink=selected||!open?'#fff6e9':palette.ink;
+  txt(name,x+15,y+20,24,ink,900);
+  txt(area,x+211,y+20,16,ink,750,'right',114);
+  txt(shop,x+15,y+46,21,ink,850);
+   const rule=i===LEGACY_CITIES?'中洲 第20夜で開放':'前の地区 第12夜で開放';
+  const cleared=state.save.clear[i].filter(Boolean).length;
+  txt(open?cleared+' / '+STAGES+' クリア':rule,x+15,y+70,17,ink,800);
+  hit('city-'+i,x,y,226,88,()=>{
+   if(!open){state.mapNotice=rule;return;}
    state.mapNotice=null;
    if(state.city!==i){state.city=i;state.stage=0;}
   });
-
  });
  districts[state.city].stages.forEach((name,i)=>{
-  const x=59+(i%4)*294,y=246+Math.floor(i/4)*109;
-  const rating=state.save.clear[state.city][i];
-  const open=stageOpen(state.city,i);
+  const x=50+(i%5)*238,y=223+Math.floor(i/5)*88;
+  const rating=state.save.clear[state.city][i],open=stageOpen(state.city,i);
   const flash=state.justUnlocked?.[0]===state.city&&state.justUnlocked[1]===i;
   if(flash&&!state.unlockShownUntil)state.unlockShownUntil=performance.now()+900;
   const glow=flash&&state.unlockShownUntil>performance.now()&&Math.sin(performance.now()/95)>0;
   if(flash&&state.unlockShownUntil<=performance.now()){state.justUnlocked=null;state.unlockShownUntil=null;}
-  card(x,y,278,100,open?(glow?'#fff3bc':rating?'#e8f3e7':'#fff5e8'):'#564354',glow?'#d89943':'#ceac9b',23);
-  if(!open){
-   lockArt(x+36,y+44);txt((i+1)+'　'+name,x+73,y+30,20,'#fff4e6',900);
-   for(let j=0;j<3;j++)star(x+88+j*29,y+58,10,false);
-   txt('前のステージをクリアで開放',x+63,y+84,15,'#ffe1b1',800);
-   return;
-  }
-  badge(String(i+1).padStart(2,'0'),x+36,y+50,'#b482c0',22);
-  txt(name,x+73,y+33,20,'#69475e',900);
-  for(let j=0;j<3;j++)star(x+88+j*36,y+69,12,j<rating);
-  if(rating)txt('クリア',x+183,y+69,15,'#508776',850);
-  txt('›',x+253,y+51,27,'#ac668d',900,'center');
-  hit('stage-'+i,x,y,278,100,()=>{state.stage=i;screen('pre');});
+  card(x,y,226,76,open?(glow?'#fff3bc':rating?'#e8f3e7':'#fff5e8'):'#564354',glow?'#d89943':'#ceac9b',15);
+  const ink=open?palette.ink:'#fff4e6';
+  txt(String(i+1).padStart(2,'0'),x+28,y+22,24,ink,900,'center');
+  txt(name,x+58,y+22,21,ink,850,'left',155);
+  for(let j=0;j<3;j++)star(x+69+j*28,y+53,9,j<rating);
+  if(open){
+   txt('›',x+208,y+52,26,'#965776',900,'center');
+   hit('stage-'+i,x,y,226,76,()=>{state.stage=i;screen('pre');});
+  }else lockArt(x+204,y+52);
  });
- if(state.mapNotice)darkLabel(348,101,584,20,state.mapNotice,18);
+ if(state.mapNotice)darkLabel(348,100,584,18,state.mapNotice,16);
  const ready=cityCleared(state.city),best=state.save.endless[state.city];
  card(226,582,711,96,'#fff5e8','#d6ad9b',18);
  txt('耐久営業',250,609,22,'#69475e',900);
- txt(ready?'最高記録  会計 '+best.served+'組  /  スコア '+best.score.toLocaleString():'全１２ステージで★１以上を取ると開放',250,646,17);
+ txt(ready?'最高記録  会計 '+best.served+'組  /  スコア '+best.score.toLocaleString():
+  '第1〜'+(districtFinal(state.city)+1)+'夜で★1以上を取ると開放',250,646,17);
  button('endless-start','耐久営業を始める',711,594,202,72,ready?()=>startEndless(state.city):null,ready?'mint':'off',17);
  button('map-title','タイトル',58,594,148,72,()=>screen('title'));
  button('map-staff','スタッフ',1095,594,126,72,()=>screen('staff'));
@@ -3129,10 +3355,19 @@ const operationGuides=[
  {id:'shaker',fixture:'shaker',title:'シェイカー台',steps:[
   '酒棚の割り物ベース、冷蔵庫の順にタップ。',
   'シェイカー台で仕込んでから、注文した卓へ。',
-  'オーナーが卓でシェイクして仕上げる。']}
+  'オーナーが卓でシェイクして仕上げる。']},
+ {id:'double-bottle',title:'VIP ダブルボトル',open:s=>s.cfg.doubleBottle,art:()=>{
+  icon('b',232,379,96);icon('b',338,379,96);
+ },steps:['姫がシャンパンを２本まとめて注文する。','冷蔵庫とクーラーで１本ずつ冷やし、卓で栓を開ける。','トレイは１本につき２枠。早めに冷やしておこう。']},
+ {id:'arrival-wave',title:'団体来店ウェーブ',open:s=>s.cfg.wave>0,art:()=>{
+  icon('people',285,365,90);txt('×2 / ×3',285,452,36,palette.ink,900,'center');
+ },steps:['６組目から、定期的に２〜３組が一斉に来店。','入口の来店予告で人数を確認。棚に先仕込みしておく。','入口が混んだらタワー。指名待ちには＋ヘルプ。']},
+ {id:'snow-district',title:'すすきの・雪灯り',open:s=>s.cfg.snow&&!s.cfg.endless,art:()=>{
+  txt('❄',285,372,104,roomThemes[4].trim,900,'center');
+ },steps:['４組目から、定期的に３組が一斉に来店。','入口と卓の待ち時間が短い。内装とヘルプ強化が有効。','黒服に出迎えを任せて、空いたらすぐ会計しよう。']}
 ];
 function openManual(id){
- if(!['title','map','play'].includes(state.screen))return false;
+ if(!['title','map','play','coopLobby','coopSelect'].includes(state.screen))return false;
  const index=id===undefined?null:operationGuides.findIndex(page=>page.id===id);
  if(index===-1)return false;
  const cfg=config(districts.length-1,STAGES-1);
@@ -3144,6 +3379,7 @@ function openManual(id){
 }
 function closeManual(){
  const {back,paused}=state.manual;
+ if(coopMode&&back==='coopLobby')coopLobbyOverlay?.show();
  state.manual=null;state.screen=back;state.paused=paused;
  hits=[];fade=.22;last=null;
 }
@@ -3171,8 +3407,13 @@ function advanceGuide(skip=false){
  const guide=state.guide;
  const {pages,index,markSeen,close}=guide;
  if(markSeen){
-  for(const {id} of skip?pages:[pages[index]])seenGuides()[id]=true;
-  store();
+  const mark=save=>{for(const {id} of skip?pages:[pages[index]])save.seenGuides[id]=true;};
+  if(coopMode&&!previewMode){
+   if(!mergeCoopProgress(mark))mark(state.save);
+  }else{
+   mark({seenGuides:seenGuides()});
+   store();
+  }
  }
  if(!skip&&index+1<pages.length){guide.index++;return;}
  state.guide=null;close();
@@ -3200,6 +3441,7 @@ function guide(){
   txt(i+1,533,y,24,'#fff7ed',850,'center');
   txt(step,571,y,30,palette.ink,800,'left',625);
  });
+ if(coopIsGuest()){txt('ホストの操作を待っています',1196,615,27,palette.quiet,850,'right');return;}
  button('guide-skip','スキップ',84,572,225,84,()=>advanceGuide(true),'light',32);
  button('guide-next',index===pages.length-1?'はじめる':'次へ',949,572,247,84,()=>advanceGuide(),'purple',34);
 }
@@ -3219,11 +3461,11 @@ function manual(){
  button('manual-close','閉じる',1040,40,176,84,closeManual,'purple',30);
  if(!page){
   operationGuides.forEach(({id,title},i)=>{
-   const x=64+i%4*290,y=139+Math.floor(i/4)*88;
-   card(x,y,282,76,'#fff0df','#d3a3b5',15);
+   const x=64+i%5*232,y=139+Math.floor(i/5)*106;
+   card(x,y,222,90,'#fff0df','#d3a3b5',15);
    const labels=title.length>9?title.split('・'):[title];
-   labels.forEach((label,row)=>txt(label,x+141,y+38+(row-(labels.length-1)/2)*29,28,palette.ink,850,'center',258));
-   hit('manual-entry-'+id,x,y,282,76,()=>{state.manual.index=i;});
+   labels.forEach((label,row)=>txt(label,x+111,y+45+(row-(labels.length-1)/2)*29,26,palette.ink,850,'center',204));
+   hit('manual-entry-'+id,x,y,222,90,()=>{state.manual.index=i;});
   });
   return;
  }
@@ -3268,7 +3510,7 @@ function tutorial(){
   booth(421,338,roomThemes[0],.57);
   lowTable(421,338,roomThemes[0],.57);
   badge('1',147,465,'#a76390');badge('2',423,403,'#a76390');
-  hostAvatar(324,481,rosters[state.city][0],{scale:.65});
+  hostAvatar(324,481,districtCast(state.city)[0],{scale:.65});
   dotted(347,457,403,425,'#176d65');
  }else if(i===1){
   person(207,441,ownerLook,{male:true,scale:1.22,tray:['q','c']});
@@ -3307,6 +3549,14 @@ function result(){
  txt('廃棄ロス　'+s.wasteCost+' コイン',927,282,20,palette.quiet,850,'center');
  txt('提供　最適 '+s.quality.perfect+'　通常 '+(s.quality.direct+s.quality.fresh+s.quality.good)+'　ぬるい '+s.quality.warm,927,324,19,palette.quiet,850,'center');
  txt('獲得コイン',927,389,21,palette.quiet,850,'center');coinAmount(r.payout,927,454);
+ if(coopMode){
+  if(s.cfg.coopChallenge&&!s.cfg.endless)txt(coopTargets(s.cfg),927,510,21,palette.ink,850,'center',555);
+  if(!r.saved)txt('進行データを保存できませんでした',927,540,19,'#a33a56',850,'center');
+  button('result-lobby','ロビーへ戻る',58,606,264,72,returnToCoopLobby);
+  if(!coopIsGuest())button('result-next',r.stars?'ステージ選択':'もう一度挑戦',924,598,296,72,
+   ()=>{if(r.stars)showCoopSelection();else startCoopStage(state.city,state.stage,s.cfg.endless);},'pink',22);
+  return;
+ }
  const next=nextStage(s.cfg.city,s.cfg.stage),advance=r.stars&&next&&stageOpen(...next);
  button('result-map','ステージマップ',58,606,227,72,()=>screen('map'));
  button('result-shop','アップグレード',303,606,234,72,()=>{state.tab=0;screen('shop');});
@@ -3582,7 +3832,7 @@ function drawHost(s,h,seated=false,loungePose=null){
  }
 }
 function careJob(s,h){
- return [s.owner.job,...s.owner.queue].find(j=>j?.kind==='care'&&j.host===h);
+ return sharedJobs(s).find(j=>j?.kind==='care'&&j.host===h);
 }
 function darkLabel(x,y,w,h,label,size=16){
  box(x,y,w,h,'#302437','#fff0db',9,1.5);
@@ -3665,7 +3915,8 @@ const callLines=[
  ['星がこぼれる 夜だから','グラスを高く 掲げよう','今夜の主役に かんぱーい！'],
  ['ほな いくでー 笑顔が一番や','今夜はとことん 盛り上がろ','おおきに かんぱーい！'],
  ['ええがね ええがね 今夜はええがね','金のしゃちほこ ほら跳ねる','お客さまに かんぱいだがね！'],
- ['博多の夜は まだまだこれから','ぐっと飲み干しゃ 笑顔が咲くばい','みんなで かんぱいばい！']
+ ['博多の夜は まだまだこれから','ぐっと飲み干しゃ 笑顔が咲くばい','みんなで かんぱいばい！'],
+ ['雪明かりに グラスが光る','札幌の夜を あたためよう','今夜の出会いに かんぱい！']
 ];
 function progressRing(x,y,r,p,color,band){
  const start=-Math.PI/2,end=Math.PI*2;
@@ -4434,11 +4685,12 @@ function userActionBar(s){
   hit('queue-cancel-'+i,...rect,()=>cancelQueue(s,i));
  });
 }
-function userFloor(){
- if(!roomCache.has('U')){
+function userFloor(city){
+ const snow=city===LEGACY_CITIES,cacheKey=snow?'U-snow':'U';
+ if(!roomCache.has(cacheKey)){
   const layer=document.createElement('canvas'),main=g;
   layer.width=W;layer.height=H;g=layer.getContext('2d');
-  box(0,72,W,568,grad(0,72,0,640,'#51313b','#281e2a'),null,0);
+  box(0,72,W,568,grad(0,72,0,640,snow?'#304d60':'#51313b',snow?'#172837':'#281e2a'),null,0);
   for(let y=72;y<640;y+=22)for(let x=(y%44===6?-62:0);x<W;x+=124){
    box(x,y,124,22,null,'#d0967828',0,1);
    box(x+3,y+3,119,1,'#e5ae751b',null,0);
@@ -4459,9 +4711,9 @@ function userFloor(){
    poly([[cx+dx-4,yy],[cx+dx+4,yy],[cx+dx,yy+10]],'#ffe0a0');
   }
   darkLabel(cx-109,y+h-13,218,27,'シャンパンコール',19);
-  roomCache.set('U',layer);g=main;
+  roomCache.set(cacheKey,layer);g=main;
  }
- g.drawImage(roomCache.get('U'),0,0);
+ g.drawImage(roomCache.get(cacheKey),0,0);
 }
 function hostLounge(s){
  const {zones,host}=roomLayout(),[x,y,w,h]=zones.lounge;
@@ -4469,7 +4721,7 @@ function hostLounge(s){
  const [tx,ty,tw,th]=host.title??[host.titleX??14,8,230,26];
  txt('ホスト待機ラウンジ',x+tx,y+ty+th/2,21,palette.ink,900,'left',tw);
  const count=s.hosts.filter(h=>h.state==='standby'||h.state==='reserved').length;
- txt('待機 '+count+'人',x+w-14,y+(layoutName==='U'?16:21),20,palette.ink,900,'right');
+ txt('待機 '+count+'人',x+w-(s.cfg.wave&&layoutName==='U'?74:14),y+(layoutName==='U'?16:21),20,palette.ink,900,'right');
  const [bx,by,bw,bh]=translated(host.bench,x,y);
  floorShadow(bx+bw/2,by+bh+8,bw/2,12);
  box(bx+9,by+bh-4,9,9,'#638378',null,2);
@@ -4508,7 +4760,7 @@ function waitingReception(s){
  box(dx+3,dy+18,dw-6,dh-18,grad(dx,dy+18,dx,dy+dh,'#f6c4cf','#b7758c'),'#ba778e',8,2);
  stationSurface(dx,dy+12,dw,16,'wood');
  txt('受付',dx+dw/2,dy+36,wait.compact?14:16,palette.ink,900,'center');
- if(s.preview)txt('来店予告 '+names[s.preview.key],x+w-119,y+(wait.compact?11:47),14,palette.ink,850,'right',126);
+ if(s.preview)txt('来店予告 '+(s.cfg.wave&&s.preview.wave>1?s.preview.wave+'組':names[s.preview.key]),x+w-119,y+(wait.compact?11:47),14,palette.ink,850,'right',126);
  s.waiting.forEach((b,i)=>{
   const [gx,gy]=waitXY(i);
   const back=wait.compact?38:58;
@@ -4528,8 +4780,8 @@ function waitingReception(s){
  });
 }
 function userPlay(s){
- const {zones,action}=roomLayout(),{cfg:c,owner:o}=s;
- userFloor();
+ const {zones,action}=roomLayout(),{cfg:c}=s;
+ userFloor(c.city);
  fixtureArt(s);
  waitingReception(s);
  hostLounge(s);
@@ -4547,35 +4799,49 @@ function userPlay(s){
    darkLabel(a.x-width/2,a.y+1,width,20,label,14);
   }
  }
- if(o.job?.target&&o.moving){
-  let x=o.x,y=o.y;
-  for(const point of ownerRoutes.get(o.job)?.points??[o.job.target]){
-   dotted(x,y,...point,'#934bb6');[x,y]=point;
+ eachPlayer(s,()=>{
+  const o=s.owner;
+  if(o.job?.target&&o.moving){
+   let x=o.x,y=o.y;
+   for(const point of ownerRoutes.get(o.job)?.points??[o.job.target]){
+    dotted(x,y,...point,s.activePlayer===1?'#207a61':'#934bb6');[x,y]=point;
+   }
   }
- }
- if(s.escort)drawActor(s.escort,{scale:.72});
- const material=s.ingredient;
- const tray=o.job?.kind==='wheelRecover'&&o.job.returning?[...s.tray,'f']:
-  material?.step>0?[...s.tray,ingredientIcon(material)]:s.tray;
- drawActor(o,{male:true,scale:.82,tray});
- const [wx,wy,ww,wh]=zones.walk;
- if(o.x-52>=wx&&o.x+52<=wx+ww&&o.y>=wy&&o.y+30<=wy+wh)darkLabel(o.x-52,o.y+5,104,25,'オーナー',18);
+  if(s.escort)drawActor(s.escort,{scale:.72});
+  const material=s.ingredient;
+  const tray=o.job?.kind==='wheelRecover'&&o.job.returning?[...s.tray,'f']:
+   material?.step>0?[...s.tray,ingredientIcon(material)]:s.tray;
+  drawActor(o,{male:true,scale:.82,tray});
+  const [wx,wy,ww,wh]=zones.walk;
+  if(s.coopPlayers){
+   const green=s.activePlayer===1,x=clamp(o.x-19,2,W-40),y=Math.min(o.y+3,zones.tray[1]-22);
+   box(x,y,38,21,green?'#165f4e':'#664824',green?'#9ce7c9':'#ffdf8e',7);
+   txt((s.activePlayer+1)+'P',x+19,y+11,16,'#fff8e9',900,'center');
+  }else if(o.x-52>=wx&&o.x+52<=wx+ww&&o.y>=wy&&o.y+30<=wy+wh)darkLabel(o.x-52,o.y+5,104,25,'オーナー',18);
+ });
  userActionBar(s);
  box(...zones.hud,'#533951',null,0);
  const used=s.tables.filter(t=>t.phase==='talk'||t.phase==='checkout').length;
- txt(districtLabel(c.city),18,25,23,'#fff5e5',900,'left',330);
+ txt((c.coopChallenge?'協力 · ':'')+districtLabel(c.city),18,25,23,'#fff5e5',900,'left',330);
  txt(c.endless?'耐久 '+Math.floor(s.elapsed)+'秒':'残り '+Math.ceil(c.time-s.elapsed)+'秒',367,25,24,'#ffdf8e',900);
  txt('接客 '+used+'/'+s.tables.length+'卓',543,25,24,'#fff5e5',900);
  icon('coin',728,25,24);
- txt(s.sales.toLocaleString(),749,25,24,'#fff5e5',900);
- txt(s.comboState.count+' コンボ',925,25,24,'#ffdf8e',900);
+ txt(s.sales.toLocaleString()+(c.coopChallenge&&c.salesTarget?' / '+c.salesTarget.toLocaleString():''),749,25,24,'#fff5e5',900,'left',c.coopChallenge?232:undefined);
+ if(c.coopChallenge&&c.salesTarget)txt('★2/3 満足 '+(c.satisfaction-4)+'/'+c.satisfaction,1122,25,19,'#ffdf8e',900,'right',158);
+ else txt(s.comboState.count+' コンボ',925,25,24,'#ffdf8e',900);
  const goals=c.goals.map(([key,n,label])=>label+' '+(s.stats[key]??0)+'/'+n).join('　');
  const notice=s.trayNotice?.until>s.elapsed?[s.trayNotice.text,s.trayNotice.detail].filter(Boolean).join('　'):null;
  const message=(s.notice?.until>s.elapsed?s.notice.text:null)??s.intro?.text??notice;
  txt(message??('会計 '+s.served+(c.endless?'組':' / '+c.goal+'組')),18,55,18,'#fff5e5',850,'left',650);
  if(s.callState.active)txt('シャンパンコール ×'+TUNE.callMult,1122,55,18,'#ffdf8e',850,'right');
- else if(goals)txt('★３　'+goals,1122,55,18,'#ffdf8e',850,'right',445);
- button('pause','一時停止',...action.pause,()=>{state.paused=true;snapshotRun();},'light',20);
+ else if(c.doubleBottle){
+  const double=s.tables.some(t=>t.guest?.orders.filter(o=>o.key==='b'&&o.status==='open').length===2);
+  const wave=s.waveUntil>s.elapsed;
+  txt([double?'VIP ダブルボトル':null,wave?'来店ウェーブ':null].filter(Boolean).join('　')||'★３　'+goals,1122,55,18,'#ffdf8e',850,'right',445);
+ }else if(goals)txt('★３　'+goals,1122,55,18,'#ffdf8e',850,'right',445);
+
+ if(coopIsGuest())button('coop-leave','退出',...action.pause,returnToCoopLobby,'light',20);
+ else button('pause','一時停止',...action.pause,()=>{state.paused=true;snapshotRun();},'light',20);
  if(state.paused)pauseMenu(s);
 }
 function play(){
@@ -4709,6 +4975,15 @@ function play(){
 
 }
 function pauseMenu(s){
+ if(coopMode){
+  hits=[];g.fillStyle='#2a193783';g.fillRect(0,0,W,H);
+  card(367,163,546,400,'#fff3e8','#d5a3b9',24);
+  txt('一時停止',640,219,30,palette.ink,900,'center');
+  if(!coopIsGuest())button('resume','営業に戻る',487,255,306,68,()=>{state.paused=false;last=null;},'pink');
+  button('pause-manual','説明書',487,344,306,68,()=>openManual());
+  button('coop-leave','ロビーへ戻る',487,433,306,68,returnToCoopLobby);
+  return;
+ }
  hits=[];g.fillStyle='#2a193783';g.fillRect(0,0,W,H);
  card(367,135,546,451,'#fff3e8','#d5a3b9',24);
  const confirmed=state.confirmPause;
@@ -4731,7 +5006,10 @@ function pauseMenu(s){
  button('pause-map','マップへ戻る',487,401,306,72,()=>{state.confirmPause='map';});
  button('pause-manual','説明書',487,485,306,72,()=>openManual(),'purple',24);
 }
-const views={title,map,pre,tutorial,guide,manual,play,result,shop,staff,transfer,roster};
+const views={title,map,pre,tutorial,guide,manual,play,result,shop,staff,transfer,roster,coopSelect,coopLobby(){
+ box(0,0,W,H,'#21172d',null,0);
+ txt(coopMessage,W/2,H/2,28,'#fff1e9',850,'center');
+}};
 function resize(){
  const scale=Math.min(innerWidth/W,innerHeight/H),ratio=devicePixelRatio||1;
  canvas.style.width=W*scale+'px';canvas.style.height=H*scale+'px';
@@ -4745,13 +5023,16 @@ function draw(){
  if(fade>0){g.fillStyle='rgba(255,239,227,'+(fade/.22*.68)+')';g.fillRect(0,0,W,H);}
 }
 let last=null;
+function advanceFrame(dt){
+ state.orientationPaused=portrait.matches;
+ if(coopIsGuest()){coopSession.frame();return;}
+ if(state.screen!=='play'||state.paused||portrait.matches||!coopMode&&document.hidden)return;
+ let remain=dt*state.timeScale;
+ while(remain>0&&state.screen==='play'){const step=Math.min(remain,.05);update(state.shift,step);remain-=step;}
+}
 function frame(now){
  const dt=last===null?0:clamp((now-last)/1000,0,.05);last=now;
- state.orientationPaused=portrait.matches;
- if(state.screen==='play'&&!state.paused&&!portrait.matches&&!document.hidden){
-  let remain=dt*state.timeScale;
-  while(remain>0&&state.screen==='play'){const step=Math.min(remain,.05);update(state.shift,step);remain-=step;}
- }
+ if(!coopMode||!document.hidden)advanceFrame(dt);
  fade=Math.max(0,fade-dt);draw();requestAnimationFrame(frame);
 }
 canvas.addEventListener('pointerdown',event=>{
@@ -4773,13 +5054,18 @@ function tap(x,y){
  draw();
  for(let i=hits.length-1;i>=0;i--){
   const a=hits[i];
-  if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h){a.fn();return true;}
+  if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h){
+   if(coopIsGuest()&&state.screen==='play'&&!state.paused&&a.id!=='coop-leave'){
+    coopSession.input({type:'tap',id:a.id,round:coopRound});
+   }else a.fn();
+   return true;
+  }
  }
  if(state.screen==='title'&&!readRun()){screen('map');return true;}
- if(state.screen==='play'&&!state.paused)notify(state.shift,'お客様・空き卓・バーなどをタップしてください');
+ if(state.screen==='play'&&!state.paused&&!coopIsGuest())notify(state.shift,'お客様・空き卓・バーなどをタップしてください');
  return false;
 }
-window.HHC={stageCount:STAGES,state,rosters,pool,views,getOwnedHosts:()=>pool.filter(h=>isOwned(h.hid)).map(h=>h.hid),
+window.HHC={stageCount:STAGES,cityCount:CITY_COUNT,state,rosters,pool,views,getOwnedHosts:()=>pool.filter(h=>isOwned(h.hid)).map(h=>h.hid),
  hire:hireHost,setLineup,getLineup:(city=state.city,stage=state.stage,endless=false)=>stageLineup(city,stage,endless),getStageCap:stageCap,hostPrice:hid=>poolById.get(hid)?.price,startStage,startEndless,tap,isStageOpen:stageOpen,isCityOpen:cityOpen,
  save:{snapshot:snapshotRun,resume:resumeRun,hasRun:()=>Boolean(readRun()),exportCode,importCode},getHosts:()=>state.shift?.hosts??[],getMachines(){
   const s=state.shift;if(!s)return null;
@@ -4816,7 +5102,7 @@ window.HHC={stageCount:STAGES,state,rosters,pool,views,getOwnedHosts:()=>pool.fi
  openManual,
  skipGuides(skip=true){bypassGuides=Boolean(skip);return bypassGuides;},
  openGuide(city,stage,id){
-  if(!valid(city,4)||!valid(stage,STAGES)||['guide','manual','transfer'].includes(state.screen))return false;
+  if(!valid(city,CITY_COUNT)||!valid(stage,STAGES)||['guide','manual','transfer'].includes(state.screen))return false;
   const {s,pages}=guideStage(config(city,stage));
   const selected=id===undefined?pages:pages.filter(page=>page.id===id);
   if(!selected.length)return false;
@@ -4894,6 +5180,213 @@ window.HHC={stageCount:STAGES,state,rosters,pool,views,getOwnedHosts:()=>pool.fi
   for(let i=0;i<=n;i++)state.save.clear[i]=state.save.clear[i].map(stars=>stars||1);
   store();return true;
  },setTimeScale(n){if(Number.isFinite(n))state.timeScale=clamp(n,0,30);return state.timeScale;},addCoins(n){if(Number.isFinite(n)){state.save.coins=int(state.save.coins+n,1e9);store();}return state.save.coins;},finishShift}};
+let coopSession=null,coopBadge=null,coopLobbyOverlay=null,localCoopPlayer=0,coopRound=0;
+let coopMessage='協力プレイを読み込み中…';
+const coopIsGuest=()=>coopSession?.role==='guest';
+function coopConfig(cfg){
+ if(cfg.endless)return {...cfg,coopChallenge:true};
+ const guests=cfg.guests+4;
+ const salesBaseline=cfg.salesTarget||cfg.guests*80;
+ return {...cfg,coopChallenge:true,guests,time:cfg.time*.88,interval:cfg.interval*.80,
+  satisfaction:cfg.satisfaction+5,topServed:cfg.topServed+2,
+  salesTarget:Math.ceil(salesBaseline*1.25),soloSalesTarget:cfg.salesTarget,
+  goal:cfg.goal+1};
+}
+const coopTargets=c=>'★2/3 満足度 '+(c.satisfaction-4)+' / '+c.satisfaction+'　売上 '+c.salesTarget.toLocaleString();
+function showCoopSelection(){
+ refreshCoopSave(true);
+ state.shift=null;
+ screen('coopSelect');
+ coopSession?.startGame({city:state.city,stage:state.stage,round:coopRound});
+}
+function coopSelect(){
+ backdrop();
+ card(32,15,1216,668,'#fff9f0','#d6b6a1',24);
+ txt('協力ロビー',48,54,34,palette.ink,900);
+ const guest=coopIsGuest(),paired=coopSession?.net.status==='connected';
+ txt(paired?'オーナー 1P ＋ 2P':'オーナー 1人',273,54,22,palette.quiet,850);
+ button('coop-manual','説明書',924,31,132,66,()=>openManual(),'purple',22);
+ button('coop-leave','部屋に戻る',1068,31,163,66,returnToCoopLobby,'light',21);
+ districts.forEach(({name},i)=>{
+  const x=48+i*238,selected=i===state.city,open=cityOpen(i);
+  button('coop-city-'+i,name,x,114,222,62,!guest&&open?()=>{
+   state.city=i;state.stage=0;
+  }:null,selected?'purple':'light',25);
+  if(!open)txt('未開放',x+111,192,18,palette.quiet,800,'center');
+ });
+ districts[state.city].stages.forEach((name,i)=>{
+  const x=48+i%5*238,y=212+Math.floor(i/5)*89;
+  const open=stageOpen(state.city,i),stars=state.save.clear[state.city][i],selected=i===state.stage;
+  card(x,y,222,76,selected?'#ffd9e8':open?'#fff6e9':'#594354',selected?'#e97699':'#c6a6ac',14);
+  const ink=open?palette.ink:'#f5e4e9';
+  txt('第'+(i+1)+'夜',x+12,y+(i<LEGACY_STAGES?20:38),22,ink,900);
+  txt(open?'★'.repeat(stars)+'☆'.repeat(3-stars):'未開放',x+210,y+(i<LEGACY_STAGES?20:38),18,open?'#754467':ink,850,'right');
+  if(i<LEGACY_STAGES)txt(name,x+12,y+51,22,ink,850,'left',200);
+  if(!guest&&open)hit('coop-stage-'+i,x,y,222,76,()=>{state.stage=i;});
+ });
+ const owned=pool.filter(h=>isOwned(h.hid)).length;
+ const lineup=lineupHosts(state.city,state.stage,false).map(h=>h.name).join('・');
+ txt('所持ホスト '+owned+'人　 コイン '+state.save.coins.toLocaleString(),49,600,23,palette.ink,850);
+ txt('編成　'+lineup,49,639,19,palette.quiet,800,'left',750);
+ if(guest)txt('ホストがステージを選んでいます',1229,628,23,palette.quiet,850,'right');
+ else{
+  button('coop-endless','耐久営業',843,585,172,65,cityCleared(state.city)?
+   ()=>startEndless(state.city):null,'light',22);
+  button('coop-start','営業開始',1027,585,204,65,stageOpen(state.city,state.stage)?
+   ()=>startCoopStage(state.city,state.stage):null,'pink',24);
+ }
+}
+function startCoopStage(city,stage,endless=false){
+ if(coopIsGuest()||!(endless?cityOpen(city)&&cityCleared(city):stageOpen(city,stage)))return false;
+ state.city=city;state.stage=stage;
+ const solo=config(city,stage,endless);
+ const cfg=coopSession?.net.status==='connected'?coopConfig(solo):solo;
+ state.shift=null;
+ layoutName='U';
+ coopRound++;
+ launchStage(cfg);
+ coopSession?.startGame({city,stage,round:coopRound});
+ return true;
+}
+function removeCoopPlayer(id){
+ const s=state.shift;
+ if(!s?.coopPlayers?.[id]||id===s.activePlayer)return;
+ withPlayer(s,id,()=>{
+  dropPlayerJobs(s,()=>true);
+  if(s.escort){
+   s.escort.reserved=false;s.escort.moving=false;s.waiting.unshift(s.escort);
+  }
+  for(const m of s.wheels)if(m.phase==='carried'&&m.carrier===id)Object.assign(m,emptyPot());
+  for(const m of s.mixers)if(m.loader===id)m.loader=localCoopPlayer;
+ });
+ delete s.coopPlayers[id];
+}
+function serializeCoop(){
+ // Share game data used by the guest UI. Unknown save fields stay in local storage.
+ const {clear,roster,coins,city,host,crew,legacyDistricts,legacyEndless,endless}=state.save;
+ const activeScreen=state.screen==='manual'?state.manual.back:state.screen;
+ const guide=state.guide;
+ return {meta:{round:coopRound,screen:activeScreen,city:state.city,stage:state.stage,
+  paused:state.paused||state.screen==='manual',result:state.result,hasShift:!!state.shift,
+  guide:activeScreen==='guide'?{cfg:guide.s.cfg,ids:guide.pages.map(p=>p.id),index:guide.index}:null},
+  progress:{clear,roster,coins,city,host,crew,legacyDistricts,legacyEndless,endless},
+  ...(state.shift?serializeShift(state.shift):{})};
+}
+function applyCoop(view){
+ if(!view.meta||view.meta.screen==='coopLobby')return;
+ const {meta,progress,...shift}=structuredClone(view);
+ const localManual=state.screen==='manual'&&state.manual.back===meta.screen&&
+  (meta.screen==='coopSelect'||meta.paused);
+ const newScreen=state.screen!==meta.screen||coopRound!==meta.round;
+ // The host owns unlocks, lineup and shift configuration. Guest audio is local.
+ const sound=state.save.sound;
+ state.save=load({...progress,sound});
+ state.city=meta.city;state.stage=meta.stage;
+ state.shift=meta.hasShift?resumeShift(shift,localCoopPlayer):null;
+ if(meta.guide){
+  const {cfg,ids,index}=meta.guide,{s}=guideStage(cfg);
+  state.guide={s,pages:ids.map(id=>operationGuides.find(page=>page.id===id)),index};
+ }else state.guide=null;
+ if(newScreen&&!localManual){state.manual=null;screen(meta.screen);}
+ state.paused=meta.paused;state.result=meta.result;coopRound=meta.round;
+}
+function dispatchCoop(player,intent){
+ const s=state.shift;
+ if(state.screen!=='play'||state.paused||!s?.coopPlayers[player]||intent?.type!=='tap'||
+  intent.round!==coopRound||typeof intent.id!=='string'||['coop-leave','pause','pause-manual'].includes(intent.id))return;
+ withPlayer(s,player,()=>{
+  draw();
+  hits.findLast(a=>a.id===intent.id)?.fn();
+ });
+}
+function stopCoopConnection(){
+ coopBadge?.destroy();coopBadge=null;
+ const session=coopSession;
+ coopSession=null;
+ session?.stop();
+ session?.net.close();
+}
+function returnToCoopLobby(){
+ stopCoopConnection();
+ refreshCoopSave();
+ state.shift=null;state.guide=null;screen('coopLobby');coopMessage='';
+ openCoopLobby(false);
+}
+function showCoopBadge(net){
+ if(!coopBadge)coopBadge=HHCLobby.badge(net);
+}
+function connectCoop(net,role){
+ stopCoopConnection();
+ localCoopPlayer=role==='guest'?1:0;
+ const session=new HHCCoop.Session({net,game:{
+  serialize:serializeCoop,dispatch:dispatchCoop,apply:applyCoop,
+  onPeerJoin(){
+   if(coopSession!==session||state.screen==='coopLobby')return;
+   if(state.shift)addCoopPlayer(state.shift,1);
+   session.startGame({city:state.city,stage:state.stage,round:coopRound});
+  },
+  onPeerLeft(){
+   if(coopSession!==session||!state.shift)return;
+   removeCoopPlayer(1);
+   notify(state.shift,'相手が退出しました。ひとりで続けます');
+  },
+  onHostLeft(){
+   if(coopSession!==session)return;
+   const snapshot=session.promoteToSolo();
+   if(!snapshot.meta||snapshot.meta.screen==='coopLobby'){
+    if(!document.querySelector('.hhc-lobby'))returnToCoopLobby();
+    return;
+   }
+   applyCoop(snapshot);
+   stopCoopConnection();
+   refreshCoopSave();
+   state.paused=false;last=null;
+   if(state.shift){
+    removeCoopPlayer(0);
+    notify(state.shift,'通信が切れました。ひとりで続けます');
+   }else{
+    state.guide=null;
+    screen('coopSelect');
+   }
+  }
+ }});
+ coopSession=session.start();
+ net.on('status',status=>{
+  if(status==='closed'&&coopSession===session&&state.screen==='coopLobby')stopCoopConnection();
+ });
+}
+function openCoopLobby(useRoomLink){
+ coopLobbyOverlay=HHCLobby.open({
+  netOpts:{...HHCNet.testOptions(),roomPrefix:'hhc-coop-v2-'},useRoomLink,
+  onConnected:connectCoop,
+  onHostStart(net){showCoopBadge(net);showCoopSelection();},
+  onGuestStart(){showCoopBadge(coopSession.net);coopMessage='お店を準備しています…';},
+  onSolo(){stopCoopConnection();localCoopPlayer=0;showCoopSelection();},
+  onManual(){coopLobbyOverlay.hide();openManual();}
+ });
+}
+async function bootCoop(){
+ const path=location.pathname;
+ const mainEntry=/^(?:\/happy-host-club)?\/(?:index\.html)?$/.test(path);
+ const base=mainEntry||path.endsWith('/coop')?'./coop/':'./';
+ for(const src of ['net.js','coop.js','lobby.js']){
+  await new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src=base+src;script.onload=resolve;script.onerror=reject;document.head.append(script);
+  });
+ }
+ refreshCoopSave();
+ openCoopLobby(true);
+ // Hidden tabs stop receiving animation frames. Keep authority and snapshots ticking.
+ let backgroundAt=performance.now();
+ setInterval(()=>{
+  const now=performance.now(),dt=clamp((now-backgroundAt)/1000,0,1);
+  backgroundAt=now;
+  if(document.hidden)advanceFrame(dt);
+ },83);
+ addEventListener('pagehide',stopCoopConnection);
+}
+if(coopMode)bootCoop().catch(()=>{coopMessage='協力プレイを読み込めませんでした。再読み込みしてください。';});
 requestAnimationFrame(frame);
 </script>
 </html>

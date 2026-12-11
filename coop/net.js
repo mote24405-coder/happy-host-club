@@ -17,7 +17,7 @@
   'use strict';
   const VERSION = 1;
   const CODE_PREFIX = 'hhc-coop-';
-  const PEERJS_SRCS = ['vendor/peerjs.min.js',
+  const PEERJS_SRCS = [root.document?.currentScript?.src ? new URL('vendor/peerjs.min.js', root.document.currentScript.src).href : 'vendor/peerjs.min.js',
     'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
     'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'];
   const rnd = n => Math.floor(Math.random() * n);

@@ -34,7 +34,7 @@
 .hhc-lobby .who{display:flex;gap:10px;justify-content:center;font-weight:800}
 .hhc-lobby .chip{padding:6px 12px;border-radius:999px;background:#fff;border:2px solid #e3c19a;font-size:15px}
 .hhc-lobby .p1{border-color:#e9b746}.hhc-lobby .p2{border-color:#53b99b}
-.hhc-badge{position:fixed;right:6px;top:6px;z-index:9998;font:700 11px/1 system-ui,sans-serif;padding:4px 8px;border-radius:999px;background:rgba(33,23,45,.72);color:#fff;pointer-events:none}
+.hhc-badge{position:fixed;right:6px;bottom:6px;z-index:9998;font:700 11px/1 system-ui,sans-serif;padding:4px 8px;border-radius:999px;background:rgba(33,23,45,.72);color:#fff;pointer-events:none}
 .hhc-badge i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#888}
 .hhc-badge.good i{background:#53e0a8}.hhc-badge.mid i{background:#f4ce58}.hhc-badge.bad i{background:#ed7a7c}
 `;
@@ -69,7 +69,9 @@
       row.querySelectorAll('button').forEach(b => b.style.whiteSpace = 'pre-line');
       panel.appendChild(row);
       msgEl = el('div', 'msg'); panel.appendChild(msgEl);
-      panel.appendChild(el('div', 'row')).append(btn('ひとりで遊ぶ', '', () => { done(); o.onSolo && o.onSolo(); }));
+      const actions = [btn('ひとりで遊ぶ', '', () => { done(); o.onSolo && o.onSolo(); })];
+      if (o.onManual) actions.push(btn('説明書', '', o.onManual));
+      panel.appendChild(el('div', 'row')).append(...actions);
     }
     async function hostRoom() {
       clear(); const room = fresh(); panel.appendChild(el('h1', '', '部屋をつくっています…'));
@@ -135,7 +137,7 @@
     }
     const pre = o.room || (o.useRoomLink === false ? null : roomFromURL());
     if (pre) joinScreen(pre); else menu();
-    return { close: done, get net() { return net; } };
+    return { close: done, hide() { root_.style.display = 'none'; }, show() { root_.style.display = ''; }, get net() { return net; } };
   }
 
   /** Always-on connection chip.  net.status + latency. */
