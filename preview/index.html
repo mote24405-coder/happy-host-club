@@ -507,7 +507,7 @@ const intros={
  '3-2':['テキーラ観覧車','酒棚のテキーラを観覧車台へ。卓に置いて４杯回したら回収します。','f'],
  '1-1':['新しいドリンク　ワイン','酒棚のワインをタップして取ります。','w'],
  '1-3':['ホスト指名','顔と名前が出ているときは、そのホストを卓に割り当てましょう。'],
- '1-4':['フルーツ盛りと追加注文','冷蔵庫のフルーツをカット台へ。８秒で盛り付け、卓へ運びます。','p'],
+ '1-4':['フルーツ盛りと追加注文','冷蔵庫のフルーツをカット台へ。６秒で盛り付け、卓へ運びます。','p'],
  '2-1':['新しいドリンク　ウイスキー','バーで用意してから卓をタップ。オーナーが卓で注ぎます。','y'],
  '3-0':['シャンパンタワー','営業中に１回、１０秒間お待ちのお客様のハートを守ります。'],
  '3-1':['バーテンダー','注文や予告からラックを補充し、鍋を見張って煮詰まりを防ぎます。'],
@@ -561,6 +561,7 @@ function load(data=readSave(key)){
  const legacyEndless=Array.from({length:4},(_,i)=>data?.legacyEndless?.[i]===true||
   (Array.isArray(data?.clear?.[i])&&data.clear[i].length===LEGACY_STAGES&&data.clear[i].every(stars=>stars>=1)));
  const save={...data,legacyDistricts,legacyEndless,coins:int(data?.coins,1e9),himeSeen:data?.himeSeen===true,tutorialSeen:data?.tutorialSeen===true,drinkTips:{...data?.drinkTips,hotPour:data?.drinkTips?.hotPour??data?.drinkTips?.w,shake:data?.drinkTips?.shake??data?.drinkTips?.k},keys:int(data?.keys,9),sound:data?.sound!==false,
+ seenGuides:Object.fromEntries(Object.entries(data?.seenGuides??{}).filter(([,seen])=>seen===true)),
  clear:Array.from({length:4},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.clear?.[i]?.[j],3))),
  fails:Array.from({length:4},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.fails?.[i]?.[j],1e6))),
  endless:Array.from({length:4},(_,i)=>({...data?.endless?.[i],served:int(data?.endless?.[i]?.served,1e9),score:int(data?.endless?.[i]?.score,1e9)})),
@@ -643,32 +644,33 @@ const standardTables=[[375,330],[625,330],[875,330],[375,460],[625,460],[875,460
 // U の座標は論理 1280×720。卓の基準点は座面、人物の座標は足元。
 const LAYOUT={
  U:{
-  zones:{hud:[0,0,1280,72],west:[0,76,440,420],east:[840,76,440,420],bar:[450,76,380,444],
-   reception:[8,500,440,136],lounge:[840,500,436,136],walk:[450,520,380,116],tray:[0,640,1280,80]},
+  zones:{hud:[0,0,1280,72],west:[0,76,444,436],east:[836,76,444,436],bar:[456,76,368,444],
+   reception:[8,524,440,112],lounge:[840,524,436,112],walk:[448,520,392,116],tray:[0,640,1280,80]},
   compact:true,tableGroups:{
-   3:[[220,182],[220,390],[1060,286]],
-   4:[[220,182],[220,390],[1060,182],[1060,390]],
-   5:[[110,182],[330,182],[220,390],[1060,182],[1060,390]],
-   6:[[110,182],[330,182],[220,390],[950,182],[1170,182],[1060,390]],
-   7:[[110,182],[330,182],[110,390],[330,390],[950,182],[1170,182],[1060,390]],
-   8:[[110,182],[330,182],[110,390],[330,390],[950,182],[1170,182],[950,390],[1170,390]]
+   3:[[220,186],[220,406],[1060,296]],
+   4:[[220,186],[220,406],[1060,186],[1060,406]],
+   5:[[108,186],[336,186],[220,406],[1060,186],[1060,406]],
+   6:[[108,186],[336,186],[220,406],[944,186],[1172,186],[1060,406]],
+   7:[[108,186],[336,186],[108,406],[336,406],[944,186],[1172,186],[1060,406]],
+   8:[[108,186],[336,186],[108,406],[336,406],[944,186],[1172,186],[944,406],[1172,406]]
   },
   ownerHome:[640,603],staffHomes:[[474,622],[520,622],[778,622]],
-  tableHit:[-101,-32,202,96],orderHit:[-108,-106,72,72],approach:{west:[58,71],center:[0,71],east:[-58,71]},seats:{guest:[46,-1],host:[-46,-1],second:[-13,-10]},callStands:[[-75,60],[75,60]],
-  wait:{start:[120,613],step:72,hit:[-36,-75,72,96],greet:[0,16],entryY:620,desk:[17,571,60,49]},
+  tableSpace:[-108,-102,216,208],swapSpace:[-106,42,84,64],tableFurniture:[-94,-60,188,93],
+  tableHit:[-101,-30,202,72],orderHit:[-108,-102,72,72],approach:{west:[58,71],center:[0,71],east:[-58,71]},seats:{guest:[46,-1],host:[-46,-1],second:[-13,-10]},callStands:[[-75,60],[75,60]],
+  wait:{start:[112,613],step:72,hit:[-36,-75,72,96],greet:[0,16],entryY:620,desk:[17,571,53,49]},
   host:{center:1058,feet:613,step:72,hit:[-36,-86,72,108],pose:-8,scale:.76,nameY:3,statusY:18,bench:[8,34,420,26]},
   action:{pause:[1138,0,134,72],hand:[12,644,82,72],slot:[96,644,72,72],
    selection:[320,644,284,72],clear:[608,644,90,72],fetch:[702,644,344,72],queue:[1054,644,72,72]},
-  sections:{kitchen:[450,76,380,74],shelf:[450,150,380,74],counter:[450,224,380,74],
-   appliances:[450,298,380,74],prep:[450,372,380,74],rack:[450,446,380,74]},
-  fixtureGroups:{cooler:[450,152],warmer:[602,228],wheel:[676,154]},
+  sections:{kitchen:[456,76,368,74],shelf:[456,150,368,74],counter:[456,224,368,74],
+   appliances:[456,298,368,74],prep:[456,372,368,74],rack:[456,446,368,74]},
+  fixtureGroups:{cooler:[456,146],warmer:[602,222],wheel:[676,148]},
   stand:([x,y,w,h])=>[x+w/2,y+h+3],
   fixtures:{
-   'cutter-0':[751,77,72,72],...rows(stocker,454,151,5,74),
-   ...rows(['fridge','wheel-0','wheel-1'],604,225,3,74),
-   ...rows(['cooler-0','cooler-1','warmer-0','warmer-1','warmer-2'],454,299,5,74),
-   ...rows(['pourer','mixer','shaker','bartender-priority','tower'],454,373,5,74),
-   ...rows(rackFixtures.slice(0,5),454,447,5,74)
+   'cutter-0':[750,77,72,72],...rows(stocker,458,151,5,73),
+   ...rows(['fridge','wheel-0','wheel-1'],603,225,3,73),
+   ...rows(['cooler-0','cooler-1','warmer-0','warmer-1','warmer-2'],458,299,5,73),
+   ...rows(['pourer','mixer','shaker','bartender-priority','tower'],458,373,5,73),
+   ...rows(rackFixtures.slice(0,5),458,447,5,73)
   }
  },
  A:{...legacyLayout,zones:{...commonZones,bar:[510,76,498,152],reception:[246,76,264,202],entrance:[246,278,72,362],floor:[318,278,690,362]},
@@ -711,8 +713,8 @@ function roomFixtures(s){
  const visible=barSections(s),result={...fixtures};
  const center=(ids,left,width)=>{
   if(!ids.length)return;
-  const x=left+(width-ids.length*74)/2;
-  Object.assign(result,rows(ids,x,result[ids[0]][1],ids.length,74));
+  const x=left+(width-(ids.length*73-1))/2;
+  Object.assign(result,rows(ids,x,result[ids[0]][1],ids.length,73));
  };
  center(stocker.filter(id=>FIXTURES[id].open(s)),sections.shelf[0],sections.shelf[2]);
  center(prepFixtures.filter(id=>FIXTURES[id].open(s)),sections.prep[0],sections.prep[2]);
@@ -769,30 +771,22 @@ const nextStage=(c,i)=>i<STAGES-1?[c,i+1]:c<3?[c+1,0]:null;
 const canEasy=(c,i)=>state.save.fails[c][i]>=TUNE.easyAfter;
 const actor=(x,y,look)=>({x,y,look,face:1,step:0,moving:false});
 const valid=(n,max)=>Number.isInteger(n)&&n>=0&&n<max;
-function openTutorial(back,launch=null){
- state.tutorial={step:0,back,launch};screen('tutorial');
+function openTutorial(back){
+ state.tutorial={step:0,back};screen('tutorial');
 }
 function closeTutorial(){
- const {back,launch}=state.tutorial;
- state.save.tutorialSeen=true;store();
- if(launch)beginShift(launch);else screen(back);
+ state.save.tutorialSeen=true;store();screen(state.tutorial.back);
 }
 function startStage(city,stage){
  if(!stageOpen(city,stage))return false;
  state.city=city;state.stage=stage;
- const cfg=config(city,stage,false,state.screen==='pre'&&state.easy&&canEasy(city,stage));
- if(!state.save.tutorialSeen){
-  state.shift=null;
-  openTutorial('pre',cfg);
- }else beginShift(cfg);
+ launchStage(config(city,stage,false,state.screen==='pre'&&state.easy&&canEasy(city,stage)));
  return true;
 }
 function startEndless(city){
  if(!valid(city,4)||!cityCleared(city))return false;
  state.city=city;state.stage=STAGES-1;
- const cfg=config(city,STAGES-1,true);
- if(!state.save.tutorialSeen){state.shift=null;openTutorial('map',cfg);}
- else beginShift(cfg);
+ launchStage(config(city,STAGES-1,true));
  return true;
 }
 // 出演人数に合わせてベンチの中央から均等に配置する。
@@ -801,10 +795,17 @@ const loungeLayout=count=>{
  const first=Math.max(minX,center-(count-1)*step/2);
  return Array.from({length:count},(_,i)=>[first+i*step,feet]);
 };
+function shiftEquipment(cfg,shop){
+ const rank=cfg.equipmentRank??cfg.rank,equip=equipment(rank);
+ return {rack:Array(cfg.rank>=1?2+shop.rack:0).fill(null),
+  pots:Array.from({length:equip.warmers?equip.warmers+shop.pots:0},emptyPot),
+  coolers:Array.from({length:equip.coolers},emptyPot),wheels:Array.from({length:equip.wheels},emptyPot),
+  mixers:cfg.rank>=4?[emptyPot()]:[],kitchen:rank>=10?[emptyPot()]:[]};
+}
 function beginShift(cfg,upgrades=startingUpgrades(),tableCount=forcedTables??cfg.tables,
  picked=lineupHosts(cfg.city,cfg.stage,cfg.endless)){
  discardRun();
- const shop=upgrades.city[cfg.city],homes=loungeLayout(picked.length),equip=equipment(cfg.equipmentRank??cfg.rank);
+ const shop=upgrades.city[cfg.city],homes=loungeLayout(picked.length);
  const hosts=picked.map((host,i)=>{
   const home=homes[i];
   return {...actor(...home,host.look),...host,id:i,home,drunk:0,stage:'sober',collapsedLeft:0,state:'standby'};
@@ -812,11 +813,8 @@ function beginShift(cfg,upgrades=startingUpgrades(),tableCount=forcedTables??cfg
  state.shift={cfg,seed:shiftSeed,upgrades,hosts,owner:{...actor(...ownerHome(),ownerLook),job:null,queue:[],trail:[]},
   tables:tableLayout(tableCount),
   absentHost:pool.find(h=>h.home===cfg.city&&!picked.includes(h))??pool.find(h=>!picked.includes(h)),
-  layout:layoutName,floorVersion:1,ingredient:null,waiting:[],tray:[],trayQuality:[],trayAt:[],trayIds:[],nextItemId:0,rack:Array(cfg.rank>=1?2+shop.rack:0).fill(null),
-  rackExpired:[],preview:null,wasteCost:0,quality:{fresh:0,direct:0,warm:0,good:0,perfect:0},pots:Array.from({length:equip.warmers?equip.warmers+shop.pots:0},emptyPot),
-  coolers:Array.from({length:equip.coolers},emptyPot),
-  wheels:Array.from({length:equip.wheels},emptyPot),
-  mixers:cfg.rank>=4?[emptyPot()]:[], kitchen:(cfg.equipmentRank??cfg.rank)>=10?[emptyPot()]:[],
+  layout:layoutName,floorVersion:2,ingredient:null,waiting:[],tray:[],trayQuality:[],trayAt:[],trayIds:[],nextItemId:0,...shiftEquipment(cfg,shop),
+  rackExpired:[],preview:null,wasteCost:0,quality:{fresh:0,direct:0,warm:0,good:0,perfect:0},
   stats:newStats(),comboState:newCombo(),callState:newCall(),
   staff:makeStaff(cfg,shop),trayCapacity:2+upgrades.host.tray,selectedHost:null,selection:{guest:null},escort:null,
   intro:cfg.tutorial?{title:cfg.tutorial[0],text:cfg.tutorial[1],until:6}:null,
@@ -1638,6 +1636,72 @@ function move(a,target,speed,dt){
  }
  return !a.moving;
 }
+function crossesRect(from,to,[x,y,w,h]){
+ let enter=0,leave=1;
+ for(const [start,end,min,max] of [[from[0],to[0],x,x+w],[from[1],to[1],y,y+h]]){
+  const delta=end-start;
+  if(delta===0){
+   if(start<=min||start>=max)return false;
+   continue;
+  }
+  const a=(min-start)/delta,b=(max-start)/delta;
+  enter=Math.max(enter,Math.min(a,b));
+  leave=Math.min(leave,Math.max(a,b));
+ }
+ return enter<leave;
+}
+function ownerRoute(from,target){
+ const {zones,tableFurniture,host,wait}=roomLayout();
+ if(!tableFurniture)return [target];
+ const furniture=state.shift.tables.map(t=>translated(tableFurniture,t.x,t.y));
+ furniture.push(wait.desk,translated(host.bench,...zones.lounge),
+  translated([-38,-58,76+(waitingLimit-1)*wait.step,58],...wait.start));
+ // Equipment fronts end before the standing strip for each row.
+ furniture.push(...Object.values(barSections(state.shift)).map(([x,y,w,h])=>[x,y+10,w,h-15]));
+ const blocked=furniture.map(([x,y,w,h])=>[x-13,y-5,w+26,h+10]);
+ const clear=(a,b)=>!blocked.some(rect=>crossesRect(a,b,rect));
+ if(clear(from,target))return [target];
+
+ // Find the shortest clear route via corners of the furniture footprints.
+ const points=[from,target,...blocked.flatMap(([x,y,w,h])=>[[x,y],[x+w,y],[x,y+h],[x+w,y+h]])
+  .filter(([x,y])=>x>=12&&x<=W-12&&y>=76&&y<=636)];
+ const distance=points.map(()=>Infinity),previous=[],remaining=new Set(points.keys());
+ distance[0]=0;
+ while(remaining.size){
+  let closest;
+  for(const i of remaining)if(closest===undefined||distance[i]<distance[closest])closest=i;
+  if(distance[closest]===Infinity)break;
+  if(closest===1){
+   const route=[];
+   for(let i=1;i!==0;i=previous[i])route.push(points[i]);
+   return route.reverse();
+  }
+  remaining.delete(closest);
+  const a=points[closest];
+  for(const i of remaining){
+   const b=points[i],cost=distance[closest]+Math.hypot(a[0]-b[0],a[1]-b[1]);
+   if(cost<distance[i]&&clear(a,b)){distance[i]=cost;previous[i]=closest;}
+  }
+ }
+ // A moving host can need care before reaching a normal standing point.
+ return [target];
+}
+const ownerRoutes=new WeakMap();
+function moveOwner(owner,job,speed,dt){
+ const target=job.target;
+ let route=ownerRoutes.get(job);
+ if(!route||route.layout!==layoutName||route.target[0]!==target[0]||route.target[1]!==target[1]){
+  route={layout:layoutName,target,points:ownerRoute([owner.x,owner.y],target)};
+  ownerRoutes.set(job,route);
+ }
+ while(route.points.length>1){
+  const point=route.points[0],distance=Math.hypot(point[0]-owner.x,point[1]-owner.y);
+  if(!move(owner,point,speed,dt))return false;
+  route.points.shift();
+  dt=Math.max(0,dt-distance/speed);
+ }
+ return move(owner,target,speed,dt);
+}
 function followPosition(trail,gap){
  for(let i=trail.length-1;i>0;i--){
   const a=trail[i],b=trail[i-1],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -1673,7 +1737,10 @@ function setDrunk(s,h,value,allowCollapse=s.cfg.collapse){
  const guests=new Set([...s.waiting,...s.tables.map(t=>t.guest)]);
  for(const b of guests)if(b?.nominate===h.id)b.satisfaction-=15;
 }
-const careTarget=h=>[Math.min(W-18,h.x+35),h.y+14];
+function careTarget(h){
+ const table=roomLayout().tableSpace&&state.shift?.tables.find(t=>t.hosts.includes(h)&&h.state==='talk');
+ return table?tableApproach(table):[Math.min(W-18,h.x+35),h.y+14];
+}
 function careTap(s,h){
  if(h.stage!=='collapsed'||[s.owner.job,...s.owner.queue].some(j=>j?.kind==='care'&&j.host===h)){notify(s,'介抱は受付済みです');return;}
  enqueue(s,{kind:'care',host:h,target:careTarget(h)});
@@ -1727,7 +1794,7 @@ function advanceJob(s,dt){
  }
  if(j.kind==='care'&&j.host.stage!=='collapsed'&&j.remaining===undefined){o.job=null;o.moving=false;notify(s,'ホストは回復しました');return;}
  if(j.kind==='pickup'&&roomLayout().wait)j.target=greetTarget(j.guest);
- const arrived=move(o,j.target,310*(1+TUNE.walkPerLevel*s.upgrades.host.walk),dt);
+ const arrived=moveOwner(o,j,310*(1+TUNE.walkPerLevel*s.upgrades.host.walk),dt);
  o.trail.push([o.x,o.y]);if(o.trail.length>160)o.trail.shift();
  if(s.escort&&j.leg!=='settle')follow(s.escort,o.trail,48,dt);
  if(j.kind==='pickup'){
@@ -2073,8 +2140,10 @@ function resumeRun(){
    shift.elapsed!==run.elapsed||!shift.upgrades?.city?.[run.city]||
    shift.tables.length<3||shift.tables.length>8)throw new Error();
   state.city=run.city;state.stage=run.stage;state.shift=shift;state.result=null;
-  if(shift.layout==='U'&&shift.tables.length<=6&&!shift.floorVersion){
-   window.HHC.debug.setLayout('U',true);shift.floorVersion=1;
+  if(shift.layout==='U'&&shift.floorVersion!==2){
+   window.HHC.debug.setLayout('U',true);shift.floorVersion=2;
+   [shift.owner.x,shift.owner.y]=ownerHome();
+   shift.owner.trail=[ownerHome()];
   }
   screen('play');state.resumed=true;state.paused=true;last=null;
   return true;
@@ -2638,6 +2707,7 @@ function title(){
   hit('title-continue',365,505,550,72,resumeRun);
  }
  if(titleMessage)darkLabel(322,611,636,53,titleMessage,22);
+ button('title-manual','説明書',393,27,152,72,()=>openManual(),'purple',24);
  button('title-roster','ホスト編成',203,27,172,72,()=>openRoster('title'),'mint');
  button('title-transfer','引き継ぎ',1050,608,174,72,openTransfer,'light');
  button('how-to','遊び方',53,27,132,72,()=>openTutorial('title'));
@@ -2702,6 +2772,7 @@ function transfer(){
 }
 function map(){
  backdrop();heading(districtLabel(state.city),'ステージマップ');
+ button('map-manual','説明書',420,26,150,72,()=>openManual(),'purple',24);
  button('map-roster','ホスト編成',590,26,200,72,()=>openRoster('map'),'mint');
  button('how-to','遊び方',811,26,163,72,()=>openTutorial('map'));
  districts.forEach(({name,area,shop},i)=>{
@@ -2802,12 +2873,240 @@ function pre(){
  button('pre-back','マップへ戻る',58,600,207,72,()=>screen('map'));
  button('start-shift','営業スタート',918,600,303,72,()=>startStage(state.city,state.stage),'pink',25);
 }
+const operationGuides=[
+ {id:'service',title:'営業の流れ',art:()=>{
+  person(231,434,ownerLook,{male:true,scale:1.16,tray:['q']});
+  dotted(278,395,386,365,'#a9703d');
+  booth(366,360,roomThemes[0],.48);lowTable(366,360,roomThemes[0],.48);
+ },open:s=>!s.cfg.city&&!s.cfg.stage&&!s.cfg.endless,steps:[
+  '受付のお客様、空き卓の順にタップ。',
+  '待機中のホストを選び、ホスト待ちの卓へ。',
+  '光る設備をタップするとオーナーが取りに行く。',
+  '品物がトレイに載ったら、注文した卓へ運ぶ。',
+  '会話後は卓をタップして会計、もう一度で片付け。']},
+ {id:'bottles',title:'ボトル棚',art:s=>{
+  stationSurface(145,392,282,34,'wood');
+  for(const [i,key] of [...'qcwyv'].entries()){
+   g.save();g.globalAlpha=FIXTURES['stocker-'+key].open(s)?1:.46;
+   bottle(key==='v'?'y':key,183+i*51,362,1.05);
+   if(key==='v')box(171+i*51,365,24,12,'#83c1c6',null,3);
+   g.restore();
+  }
+ },steps:[
+  '序盤はテキーラとシャンパンを使う。',
+  '割り物ベース、ワイン、ウイスキーは順次開放。',
+  '注文に合うボトルをタップして取りに行く。']},
+ {id:'counter',title:'グラス・カウンター',art:()=>{
+  stationSurface(165,382,240,47,'stone');
+  for(const x of [230,285,340]){g.save();g.translate(x,374);g.scale(2.4,2.4);stemGlass(0,0);g.restore();}
+ },steps:[
+  'テキーラやグラスのシャンパンは酒棚をタップ。',
+  'オーナーがグラスに注いでトレイに載せる。',
+  '注文した卓をタップして提供する。']},
+ {id:'tray-discard',title:'トレイの廃棄',art:()=>{
+  card(193,324,185,108,'#fff1d7','#bf8d6e',12);
+  icon('q',238,378,63);icon('c',330,378,63);
+ },steps:[
+  'トレイの不要な品物をタップして選ぶ。',
+  '表示が消える前に同じ品物をタップして下げる。']},
+ {id:'rack',fixture:'rack-0',title:'作り置き棚',steps:[
+  '空き棚をタップし、酒棚から仕込む酒を選ぶ。',
+  '注文が来たら棚のグラスをタップして取り出す。',
+  'トレイに載せて注文した卓へ。時間が経つと劣化。']},
+ {id:'rack-discard',fixture:'rack-discard-mode',title:'作り置きの廃棄',steps:[
+  '棚の「廃棄」をタップ。',
+  '下げたい品物の棚をすばやく２回タップ。',
+  '「取り出す」をタップすると通常の操作に戻る。']},
+ {id:'fridge',fixture:'fridge',title:'ボトル冷蔵庫',steps:[
+  '光る冷蔵庫をタップして材料を取る。',
+  'ハイボールやカクテルは割り物ベースを先に取る。',
+  '設備が光ったら、続けてそこへ材料を運ぶ。']},
+ {id:'mixer',fixture:'mixer',title:'割り台・ハイボール',steps:[
+  '酒棚の割り物ベース、冷蔵庫の順にタップ。',
+  '割り台をタップし、'+TUNE.mixSec+'秒待つ。',
+  '完成するとトレイに載る。注文した卓へ運ぶ。']},
+ {id:'cork',art:s=>guideFixture(s,'fridge'),title:'シャンパンボトル・開栓',
+  open:s=>s.cfg.drinks.includes('b'),steps:[
+  '冷蔵庫からボトルを取り、注文した卓へ。',
+  'クーラーがある店では、冷やしてから卓へ。',
+  '圧力リングが緑の帯に入ったら卓をタップ。']},
+ {id:'call',art:()=>{
+  booth(285,370,roomThemes[0],.62);lowTable(285,370,roomThemes[0],.62);
+  person(210,391,cast[0],{scale:.8});person(355,390,cast[1],{scale:.8});
+ },title:'シャンパンコール',open:s=>s.cfg.rank>=TUNE.callRank,steps:[
+  '開栓後、「コール」が出たらすぐ卓をタップ。',
+  '手が空いているホストが２人必要。',
+  'ホストが集まると、'+TUNE.callSec+'秒間、全卓の得点がアップ。']},
+ {id:'cutter',fixture:'cutter-0',title:'フルーツカット・カット台',steps:[
+  '冷蔵庫をタップしてフルーツを取る。',
+  'カット台をタップして仕込み、'+TUNE.fruitSec+'秒待つ。',
+  '完成したら取り出し、注文した卓へ運ぶ。']},
+ {id:'cooler',fixture:'cooler-0',title:'クーラー・シャンパン',steps:[
+  '冷蔵庫でボトルを取り、クーラーをタップ。',
+  TUNE.coolerSec+'秒で冷える。クーラーをタップして取り出す。',
+  '卓へ運び、圧力リングの緑の帯で卓をタップ。',
+  'コールが出たら卓をタップ（空きホスト２人）。']},
+ {id:'whisky',fixture:'stocker-y',title:'ウイスキー・卓で注ぐ',steps:[
+  '酒棚のウイスキーをタップして用意する。',
+  'トレイに載ったら注文した卓をタップ。',
+  'オーナーが卓でグラスに注ぐ。']},
+ {id:'pourer',fixture:'pourer',title:'ワイン台',steps:[
+  '酒棚のワインを取ってワイン台をタップ。',
+  'ホットウイスキーなら酒棚のウイスキーから。',
+  '注ぎ終わったらウォーマーをタップ。']},
+ {id:'hot-wine',fixture:'warmer-0',title:'ウォーマー・ホットワイン',steps:[
+  '酒棚のワイン → ワイン台 → ウォーマー。',
+  TUNE.potHeat.h[0]+'秒で温まる。「取り出す」が出たらタップ。',
+  '熱いうちに注文した卓へ運び、オーナーが注ぐ。']},
+ {id:'hot-whisky',fixture:'warmer-0',title:'ウォーマー・ホットウイスキー',
+  open:s=>s.cfg.drinks.includes('u'),steps:[
+  '酒棚のウイスキー → ワイン台 → ウォーマー。',
+  TUNE.potHeat.u[0]+'秒で温まる。「取り出す」が出たらタップ。',
+  '卓へ運び、レモンの合図で卓をタップ。',
+  'オーナーがクローブを振って仕上げる。']},
+ {id:'tower',fixture:'tower',title:'シャンパンタワー',steps:[
+  '「タワー」は営業中に１回だけ使える。',
+  '受付が混んだら「タワー」をタップ。',
+  '待っているお客様のハートが１０秒間減らなくなる。']},
+ {id:'bartender',fixture:'bartender-priority',title:'バーテンダー・補充優先',steps:[
+  'バーテンダーは棚の補充や鍋の見張りを担当。',
+  '「補充」をタップして優先する仕事を切り替える。',
+  '観覧車の装填を任せるにはお店での強化が必要。']},
+ {id:'wheel',fixture:'wheel-0',title:'テキーラ観覧車台',steps:[
+  '酒棚のテキーラを取り、観覧車台をタップ。',
+  'トレイに載せて卓へ。台に「取り出す」が出たらタップ。',
+  '４杯が回る。終盤の色帯で卓をタップすると加点。',
+  '回転が終わった卓をタップして台を回収。']},
+ {id:'shaker',fixture:'shaker',title:'シェイカー台',steps:[
+  '酒棚の割り物ベース、冷蔵庫の順にタップ。',
+  'シェイカー台で仕込んでから、注文した卓へ。',
+  'オーナーが卓でシェイクして仕上げる。']}
+];
+function openManual(id){
+ if(!['title','map','play'].includes(state.screen))return false;
+ const index=id===undefined?null:operationGuides.findIndex(page=>page.id===id);
+ if(index===-1)return false;
+ const cfg=config(districts.length-1,STAGES-1);
+ const shop={...state.save.city[cfg.city],rack:0};
+ const sample={cfg,...shiftEquipment(cfg,shop),owner:{},staff:makeStaff(cfg,shop),elapsed:0};
+ state.manual={index,sample,back:state.screen,paused:state.paused};
+ state.screen='manual';hits=[];fade=.22;
+ return true;
+}
+function closeManual(){
+ const {back,paused}=state.manual;
+ state.manual=null;state.screen=back;state.paused=paused;
+ hits=[];fade=.22;last=null;
+}
+const previewSeenGuides={};
+const seenGuides=()=>previewMode?previewSeenGuides:state.save.seenGuides;
+let bypassGuides=false;
+function guideStage(cfg){
+ const shop=state.save.city[cfg.city];
+ const s={cfg,...shiftEquipment(cfg,shop),owner:{},staff:makeStaff(cfg,shop),elapsed:0};
+ const pages=operationGuides.filter(({fixture,open})=>(!fixture||FIXTURES[fixture].open(s))&&(!open||open(s)));
+ return {s,pages};
+}
+function openGuide(s,pages,close,markSeen=false){
+ state.guide={s,pages,index:0,close,markSeen};screen('guide');
+}
+function launchStage(cfg){
+ if(bypassGuides){beginShift(cfg);return;}
+ const {s,pages}=guideStage(cfg);
+ const unseen=pages.filter(({id})=>seenGuides()[id]!==true);
+ if(!unseen.length){beginShift(cfg);return;}
+ state.shift=null;
+ openGuide(s,unseen,()=>beginShift(cfg),true);
+}
+function advanceGuide(skip=false){
+ const guide=state.guide;
+ const {pages,index,markSeen,close}=guide;
+ if(markSeen){
+  for(const {id} of skip?pages:[pages[index]])seenGuides()[id]=true;
+  store();
+ }
+ if(!skip&&index+1<pages.length){guide.index++;return;}
+ state.guide=null;close();
+}
+function guideFixture(s,id){
+ g.save();g.translate(285-36*3.5,371-27*3.5);g.scale(3.5,3.5);
+ drawFixture(s,id,[0,0,72,72],true,false,false);
+ g.restore();
+}
+function guide(){
+ const {s,pages,index}=state.guide,page=pages[index];
+ backdrop(s.cfg.city);
+ g.fillStyle='#291d34a6';g.fillRect(0,0,W,H);
+ card(45,45,1190,630,'#fff7ed','#d5a3b9',24);
+ txt('操作ガイド',84,101,33,palette.quiet,900);
+ txt((index+1)+' / '+pages.length,1193,101,30,palette.quiet,850,'right');
+ box(84,146,1112,2,'#e7c9d1',null,1);
+ txt(page.title,84,195,46,palette.ink,900);
+ card(84,246,402,301,'#eadde6','#d0aabb',18);
+ if(page.art)page.art(s);else guideFixture(s,page.fixture);
+ const top=393-(page.steps.length-1)*31;
+ page.steps.forEach((step,i)=>{
+  const y=top+i*62;
+  ell(533,y,20,20,'#804467');
+  txt(i+1,533,y,24,'#fff7ed',850,'center');
+  txt(step,571,y,30,palette.ink,800,'left',625);
+ });
+ button('guide-skip','スキップ',84,572,225,84,()=>advanceGuide(true),'light',32);
+ button('guide-next',index===pages.length-1?'はじめる':'次へ',949,572,247,84,()=>advanceGuide(),'purple',34);
+}
 const tutorialSteps=[
  ['お迎えとホストの割り当て','お客様をタップしてお迎え。次に空き卓をタップ。','待機所のホストを選び、ホスト待ちの卓をタップ。'],
  ['会話中にドリンクを届ける','注文が出たら、光るボトルや設備をタップ。','トレイに載ったら、注文のあった卓をタップ。'],
  ['お帰りの前に会計','会話が終わると卓に「会計」が出ます。','卓をタップしてコインを受け取ろう。'],
  ['卓を片付ける','「片付け」が出た卓をもう一度タップ。','きれいになった卓に次のお客様をご案内。']
 ];
+function manual(){
+ const {index,sample}=state.manual;
+ const page=operationGuides[index];
+ backdrop();
+ g.fillStyle='#291d34a6';g.fillRect(0,0,W,H);
+ card(32,25,1216,666,'#fff7ed','#d5a3b9',24);
+ txt('説明書',65,72,39,palette.ink,900);
+ button('manual-close','閉じる',1040,40,176,84,closeManual,'purple',30);
+ if(!page){
+  operationGuides.forEach(({id,title},i)=>{
+   const x=64+i%4*290,y=139+Math.floor(i/4)*105;
+   card(x,y,282,86,'#fff0df','#d3a3b5',15);
+   const labels=title.length>9?title.split('・'):[title];
+   labels.forEach((label,row)=>txt(label,x+141,y+43+(row-(labels.length-1)/2)*32,28,palette.ink,850,'center',258));
+   hit('manual-entry-'+id,x,y,282,86,()=>{state.manual.index=i;});
+  });
+  return;
+ }
+ button('manual-index','目次',220,40,145,84,()=>{state.manual.index=null;},'light',30);
+ txt((index+1)+' / '+operationGuides.length,1014,75,29,palette.quiet,850,'right');
+ box(64,129,1152,2,'#e7c9d1',null,1);
+ txt(page.title,65,174,46,palette.ink,900);
+ card(64,225,371,339,'#eadde6','#d0aabb',18);
+ g.save();g.translate(249-285,394-380);
+ if(page.art)page.art(sample);else guideFixture(sample,page.fixture);
+ g.restore();
+ g.font='800 31px system-ui,sans-serif';
+ const lines=page.steps.map(step=>{
+  const wrapped=[''];
+  for(const char of step){
+   const i=wrapped.length-1;
+   if(g.measureText(wrapped[i]+char).width>700)wrapped.push(char);
+   else wrapped[i]+=char;
+  }
+  return wrapped;
+ });
+ const heights=lines.map(line=>line.length*41+14);
+ let y=394-heights.reduce((sum,h)=>sum+h,0)/2;
+ lines.forEach((line,i)=>{
+  ell(475,y+27,20,20,'#804467');
+  txt(i+1,475,y+27,25,'#fff7ed',850,'center');
+  line.forEach((text,row)=>txt(text,512,y+27+row*41,31,palette.ink,800));
+  y+=heights[i];
+ });
+ button('manual-prev','前へ',64,590,210,84,index>0?()=>{state.manual.index--;}:null,index>0?'light':'off',30);
+ button('manual-next','次へ',1006,590,210,84,index+1<operationGuides.length?()=>{state.manual.index++;}:null,index+1<operationGuides.length?'purple':'off',30);
+}
 function tutorial(){
  const i=state.tutorial.step,[title,a,b]=tutorialSteps[i];
  backdrop();heading('遊び方',title);
@@ -3356,19 +3655,19 @@ function userTableDetails(s,t){
   const host=s.hosts[b.nominate],type=types[b.pref];
   txt(host?'指名 '+host.name:b.nominate!==null?'指名不在':type?.name??'',x,oy+65,16,palette.ink,850,'center',194);
  }
- if(b&&t.phase!=='reserved')gauge(x-79,y+47,158,9,left,urgent?'#df5268':'#66b495');
+ if(b&&t.phase!=='reserved')gauge(x-20,y+47,126,9,left,urgent?'#df5268':'#66b495');
  const score=s.effects.findLast(e=>e.score&&e.table===t.id);
- if(score)darkLabel(x-89,y+62,178,23,score.text,18);
+ if(score)darkLabel(x-22,y+62,128,23,score.text,18);
  else if(t.bubble&&t.phase==='talk'&&!t.cork&&!t.call&&!t.wheel){
   const bubble=t.bubble;
-  bubble.x=x;bubble.y=y+77;
-  box(x-106,y+64,212,24,'#fff4ee','#b497b1',8,1.5);
-  txt(bubble.text,bubble.x,bubble.y,16,palette.ink,850,'center',200);
+  bubble.x=x+42;bubble.y=y+82;
+  box(x-22,y+64,128,36,'#fff4ee','#b497b1',8,1.5);
+  txt(bubble.text,bubble.x,bubble.y,16,palette.ink,850,'center',120);
  }
  // This label sits outside the actors and tabletop.
- box(x-100,y+20,54,26,'#fff2df',theme.trim,7,1.5);
- txt('卓'+(t.id+1),x-73,y+33,18,palette.ink,900,'center');
- if(urgent)badge('!',x+88,y+46,'#c93d58',12);
+ box(x-100,y+11,54,26,'#fff2df',theme.trim,7,1.5);
+ txt('卓'+(t.id+1),x-73,y+24,18,palette.ink,900,'center');
+ if(urgent)badge('!',x+88,y+28,'#c93d58',12);
  if(t.phase==='checkout')txt(t.wheel?'台を回収':'会計',x+43,y+30,18,palette.ink,900,'center',105);
 }
 function tableArt(s,t){
@@ -3590,154 +3889,157 @@ function fixtureArt(s){
   const m=readyMachine(s,id);
   if(m?.phase==='heating'&&orders.some(o=>o.key===m.key))next.add(id);
  }
- for(const [id,[x,y,w,h]] of Object.entries(fixtures)){
-  const cx=x+w/2,cy=y+(sections?(/^(warmer|cooler)-/.test(id)?17:23):30);
-  const fixture=FIXTURES[id],open=fixture.open(s),active=next.has(id);
-  if(!open){
-   if(sections)continue;
-   if(stocker.includes(id)){
-    g.save();g.globalAlpha=.36;bottle(id.endsWith('v')?'y':id.slice(-1),cx,cy,.72);g.restore();
-   }
-   else if(appliances.includes(id))box(cx-20,cy-15,40,30,'#6f5668',null,6);
-   continue;
-  }
-  if(id==='rack-discard-mode'||id==='bartender-priority'||id==='tower'){
-   const bartender=s.staff.find(a=>a.role==='bartender');
-   const priorities=['auto','rack','bottle','wheel'],labels={auto:'自動',rack:'棚',bottle:'ボトル',wheel:'観覧車'};
-   const priority=bartender?.priority??'auto';
-   const [label,action]=id==='rack-discard-mode'?[s.rackDiscardMode?'取り出す':'廃棄',()=>{
-    s.rackDiscardMode=!s.rackDiscardMode;s.rackDiscard=null;s.rackFillArmed=false;
-   }]:id==='bartender-priority'?[labels[priority],()=>{
-    bartender.priority=priorities[(priorities.indexOf(priority)+1)%priorities.length];
-    notify(s,'補充優先：'+labels[bartender.priority]);
-   }]:[s.towerUsed?'使用済み':'タワー',s.towerUsed?null:()=>towerTap(s)];
-   if(sections){
-    stationSurface(cx-25,y+34,50,16,'steel');
-    if(id==='rack-discard-mode'){
-     box(cx-15,y+15,30,32,grad(cx-15,y,cx+15,y,'#e3eaf3','#7b8ea3'),'#58647d',5,1.5);
-     ell(cx,y+15,17,6,'#cdd7e1','#58647d',1.5);
-     ell(cx,y+14,12,3,s.rackDiscardMode?'#dd788a':'#51576b');
-     box(cx-9,y+23,2,16,'#ffffff92',null,1);
-    }else if(id==='tower'){
-     for(const [dx,dy] of [[-12,0],[0,0],[12,0],[0,-16]])stemGlass(cx+dx,y+32+dy);
-    }else{
-     box(cx-20,y+12,40,30,grad(cx,y+12,cx,y+42,'#5d5477','#342a4c'),'#b5a4c0',5,1.5);
-     txt('補充',cx,y+27,16,'#e1f8e8',900,'center');
-    }
-    txt(label,cx,y+60,15,'#fffaf3',850,'center',w-4);
-    if(action)hit(id,x,y,w,h,action);
-   }else button(id,label,x,y,w,h,action,id==='rack-discard-mode'?'light':'purple',16);
-   continue;
-  }
-  let label=fixtureName(id),action=()=>{
-   const pick=selectedOrder(s);
-   fixtureTap(s,id,pick&&nextFixture(s,pick.o.key,pick.ref)===id?{key:pick.o.key,ref:pick.ref}:null);
-  },hitId=fixtureHitId(s,id);
-  const m=readyMachine(s,id);
+ for(const [id,rect] of Object.entries(fixtures))drawFixture(s,id,rect,sections,next.has(id));
+}
+function drawFixture(s,id,[x,y,w,h],sections,active=false,interactive=true){
+ const cx=x+w/2,cy=y+(sections?(/^(warmer|cooler)-/.test(id)?17:23):30);
+ const fixture=FIXTURES[id],open=fixture.open(s);
+ if(!open){
+  if(sections)return;
   if(stocker.includes(id)){
-   const key=id.slice(-1);
-   const job=s.owner.job;
-   if(job?.fixture===id&&job.kind==='pour'&&job.remaining!==undefined){
-    g.save();g.translate(cx,cy-3);g.scale(.58,.58);
-    barPour(key,0,0,clamp(1-job.remaining/job.duration));g.restore();
-   }else bottle(key==='v'?'y':key,cx,cy,.72);
-   if(key==='v')box(cx-8,cy+2,16,8,'#83c1c6',null,2);
-   label=({v:'割り物ベース',c:'シャンパン',y:'ウイスキー'})[key]??label;
-  }else if(id.startsWith('rack-')){
-   const index=Number(id.slice(-1)),slot=s.rack[index];
-   box(x+5,y+10,62,34,grad(x,y+10,x,y+44,'#65465d','#ad8071'),'#b48b77',5,1.5);
-   stationSurface(x+4,y+39,64,13,'wood');
-   if(slot){
-    icon(slot.key,cx,cy-7,29);
-    const [fresh,life]=rackLife[slot.key],age=s.elapsed-slot.at;
-    if(slot.quality!=='preparing')gauge(x+9,y+48,54,4,slot.quality==='warm'?(life-age)/life:1-age/fresh,slot.quality==='warm'?'#eab068':'#90e0c8');
-    label=slot.pending?'準備中':slot.quality==='warm'?'ぬるい':'新鮮';
-    if(s.rackDiscardMode){hitId='rack-discard-'+index;action=()=>rackDiscard(s,slot,index);}
-    else action=()=>rackTake(s,slot,index);
-   }else{
-    label=s.rackFillArmed?'酒棚を選ぶ':sections?'棚 '+(index+1):'作り置き棚';
-    action=()=>{s.rackFillArmed=!s.rackFillArmed;notify(s,s.rackFillArmed?'仕込む酒を棚から選んでください':'仕込みを取り消しました');};
-   }
-  }else if(id==='fridge'){
-   floorShadow(cx,y+48,31,7);
-   box(cx-28,y+3,56,46,grad(cx-28,y,cx+28,y,'#dff6ff','#698b9e'),'#536886',6,1.5);
-   box(cx-23,y+8,43,36,grad(cx,y+8,cx,y+44,'#205168','#a7ecf2'),'#deffff',3,1.5);
-   box(cx-21,y+9,39,3,'#f0ffff',null,1);
-   for(const [i,key] of ['b','w','y'].entries())bottle(key,cx-15+i*13,y+29,.41);
-   box(cx-22,y+39,40,4,'#d9ffff',null,1);
-   poly([[cx-21,y+12],[cx-4,y+12],[cx-13,y+38],[cx-21,y+38]],'#e5ffff36');
-   box(cx+21,y+18,3,18,'#fff3db','#647a8a',1,1);
-   label='冷蔵庫';
-  }else if(id.startsWith('warmer')){
-   stationSurface(cx-29,y+35,58,17,'steel');
-   box(cx-21,cy+2,42,23,grad(cx-21,cy,cx+21,cy,'#e5a079','#994d59'),'#794655',8,1.5);
-   box(cx-27,cy+6,8,6,'#bb806f','#794655',2);
-   box(cx+19,cy+6,8,6,'#bb806f','#794655',2);
-   ell(cx,cy+2,21,8,grad(cx,cy-6,cx,cy+10,'#f9c3a0','#af5a63'),'#884c55',1.5);
-   ell(cx-1,cy-1,5,3,'#ffe0b6','#8f5460',1);
-   ell(cx,cy+18,3,3,m.phase==='empty'?'#9c5a58':'#ffe096');
-   for(const offset of [-10,0,10]){
-    const rise=(s.elapsed*13+offset+20)%14;
-    const dx=offset+Math.sin(s.elapsed*4+offset)*2;
-    g.save();g.globalAlpha=(m.phase==='empty'?.56:.94)*(1-rise/19);
-    poly([[cx+dx,cy-4-rise],[cx+dx-2,cy-8-rise],[cx+dx+1,cy-12-rise]],null,'#fffaf8',2,false);
-    g.restore();
-   }
-  }else if(id.startsWith('cooler')){
-   floorShadow(cx,y+47,29,7);
-   box(cx-24,cy+4,48,25,grad(cx-24,cy,cx+24,cy,'#d3f8ff','#538ba7'),'#4f7290',8,1.5);
-   ell(cx,cy+5,24,10,grad(cx,cy-4,cx,cy+13,'#5aa4d1','#b7fbff'),'#edffff',2);
-   for(const dx of [-17,-8,2,11,17]){
-    const yy=cy+3+dx%3;
-    poly([[cx+dx-4,yy],[cx+dx+1,yy-4],[cx+dx+5,yy],[cx+dx+3,yy+6],[cx+dx-3,yy+5]],'#dcfbff','#82c9ed',1);
-   }
-   bottle('b',cx,cy-1,.41,.22);
-   ell(cx,cy+12,21,5,'#aae9fa','#d8fbff',1);
-   box(cx-18,cy+18,3,6,'#ffffff88',null,1);
-  }else if(id.startsWith('wheel-')){
-   const wy=y+23;
-   stationSurface(cx-24,y+39,48,13,'wood');
-   poly([[cx-11,y+42],[cx,wy-2],[cx+11,y+42]],'#a26d81','#70495e',1.5);
-   ell(cx+2,wy+2,21,20,'#a36a94','#875e72',2);
-   ell(cx,wy,20,19,grad(cx,wy-20,cx,wy+20,'#855d9d','#c889b8'),'#f5bc72',3);
-   ell(cx,wy,17,16,null,'#fff0c3',1.5);
-   for(let i=0;i<8;i++){
-    const a=i*Math.PI/4,dx=Math.cos(a)*16,dy=Math.sin(a)*15;
-    poly([[cx,wy],[cx+dx,wy+dy]],null,'#f0b9d0',1.6,false);
-    if(i%2===0)poly([[cx+dx-4,wy+dy-4],[cx+dx+4,wy+dy-4],[cx+dx+3,wy+dy+3],[cx+dx-3,wy+dy+3]],
-     m.phase==='loaded'?'#ffd77c':'#fff3e8','#a37781',1);
-   }
-   ell(cx,wy,4,4,'#fff0b6','#9d6581',1);
-   label='観覧車台';
-  }else{
-   stationSurface(cx-30,cy+10,60,18,'steel');
-   if(id==='cutter-0'){
-    box(cx-23,cy-3,44,17,'#d5a67f','#f7cda5',4,2);
-    icon('p',cx-7,cy,21);
-    poly([[cx+3,cy+4],[cx+19,cy-12],[cx+21,cy-7],[cx+10,cy+6]],'#e3e4e6','#836a79',1);
-    box(cx+17,cy-13,11,4,'#ab6a6a',null,1);
-   }else if(id==='shaker'){
-    bottle('x',cx-9,cy-4,.69,-.09);icon('w',cx+17,cy+6,22);
-   }else if(id==='pourer'){
-    bottle('w',cx-13,cy-4,.64,-.19);icon('h',cx+15,cy+4,24);
-    poly([[cx+1,cy-15],[cx+12,cy-15],[cx+12,cy-7]],null,'#dfba83',3,false);
-   }else{icon('v',cx,cy-4,39);}
+   g.save();g.globalAlpha=.36;bottle(id.endsWith('v')?'y':id.slice(-1),cx,cy,.72);g.restore();
   }
-  if(m?.phase!=='empty'&&m){
-   label=({heating:'加熱中',ready:id.startsWith('cooler')?'冷えた':'取り出す',warning:'過熱',failed:'掃除する',warm:'ぬるい',
-    chilling:'冷却中',cooking:'調理中',loading:'装填中',loaded:'取り出す',carried:'運搬中',running:'回転中',done:'台を回収',mixing:'準備中'})[m.phase]??label;
-  }
-  const timer=sections&&id.startsWith('cooler-')&&m.phase==='chilling';
-  txt(timer?machineLabel(s,m,label):label,cx,y+60,15,'#fffaf3',850,'center',w-3);
-  if(m?.progress&&!timer)gauge(x+8,y+70,w-16,3,m.progress,'#e8bb74');
-  if(active){
-   if(sections)box(x+7,y+67,w-14,3,'#ffe098',null,1);
-   else box(x+1,y+1,w-2,h-2,null,'#ffe098',6,2.6);
-   badge('↓',x+w-11,y+12,'#966131',9);
-  }
-  const aliases=[id,...(fixture.aliases??[])];
-  hit(hitId,x,y,w,h,action,aliases.filter(alias=>alias!==hitId));
+  else if(appliances.includes(id))box(cx-20,cy-15,40,30,'#6f5668',null,6);
+  return;
  }
+ if(id==='rack-discard-mode'||id==='bartender-priority'||id==='tower'){
+  const bartender=s.staff.find(a=>a.role==='bartender');
+  const priorities=['auto','rack','bottle','wheel'],labels={auto:'自動',rack:'棚',bottle:'ボトル',wheel:'観覧車'};
+  const priority=bartender?.priority??'auto';
+  const [label,action]=id==='rack-discard-mode'?[s.rackDiscardMode?'取り出す':'廃棄',()=>{
+   s.rackDiscardMode=!s.rackDiscardMode;s.rackDiscard=null;s.rackFillArmed=false;
+  }]:id==='bartender-priority'?[labels[priority],()=>{
+   bartender.priority=priorities[(priorities.indexOf(priority)+1)%priorities.length];
+   notify(s,'補充優先：'+labels[bartender.priority]);
+  }]:[s.towerUsed?'使用済み':'タワー',s.towerUsed?null:()=>towerTap(s)];
+  if(sections){
+   stationSurface(cx-25,y+34,50,16,'steel');
+   if(id==='rack-discard-mode'){
+    box(cx-15,y+15,30,32,grad(cx-15,y,cx+15,y,'#e3eaf3','#7b8ea3'),'#58647d',5,1.5);
+    ell(cx,y+15,17,6,'#cdd7e1','#58647d',1.5);
+    ell(cx,y+14,12,3,s.rackDiscardMode?'#dd788a':'#51576b');
+    box(cx-9,y+23,2,16,'#ffffff92',null,1);
+   }else if(id==='tower'){
+    for(const [dx,dy] of [[-12,0],[0,0],[12,0],[0,-16]])stemGlass(cx+dx,y+32+dy);
+   }else{
+    box(cx-20,y+12,40,30,grad(cx,y+12,cx,y+42,'#5d5477','#342a4c'),'#b5a4c0',5,1.5);
+    txt('補充',cx,y+27,16,'#e1f8e8',900,'center');
+   }
+   if(!interactive)return;
+   txt(label,cx,y+60,15,'#fffaf3',850,'center',w-4);
+   if(action)hit(id,x,y,w,h,action);
+  }else button(id,label,x,y,w,h,action,id==='rack-discard-mode'?'light':'purple',16);
+  return;
+ }
+ let label=fixtureName(id),action=()=>{
+  const pick=selectedOrder(s);
+  fixtureTap(s,id,pick&&nextFixture(s,pick.o.key,pick.ref)===id?{key:pick.o.key,ref:pick.ref}:null);
+ },hitId=fixtureHitId(s,id);
+ const m=readyMachine(s,id);
+ if(stocker.includes(id)){
+  const key=id.slice(-1);
+  const job=s.owner.job;
+  if(job?.fixture===id&&job.kind==='pour'&&job.remaining!==undefined){
+   g.save();g.translate(cx,cy-3);g.scale(.58,.58);
+   barPour(key,0,0,clamp(1-job.remaining/job.duration));g.restore();
+  }else bottle(key==='v'?'y':key,cx,cy,.72);
+  if(key==='v')box(cx-8,cy+2,16,8,'#83c1c6',null,2);
+  label=({v:'割り物ベース',c:'シャンパン',y:'ウイスキー'})[key]??label;
+ }else if(id.startsWith('rack-')){
+  const index=Number(id.slice(-1)),slot=s.rack[index];
+  box(x+5,y+10,62,34,grad(x,y+10,x,y+44,'#65465d','#ad8071'),'#b48b77',5,1.5);
+  stationSurface(x+4,y+39,64,13,'wood');
+  if(slot){
+   icon(slot.key,cx,cy-7,29);
+   const [fresh,life]=rackLife[slot.key],age=s.elapsed-slot.at;
+   if(slot.quality!=='preparing')gauge(x+9,y+48,54,4,slot.quality==='warm'?(life-age)/life:1-age/fresh,slot.quality==='warm'?'#eab068':'#90e0c8');
+   label=slot.pending?'準備中':slot.quality==='warm'?'ぬるい':'新鮮';
+   if(s.rackDiscardMode){hitId='rack-discard-'+index;action=()=>rackDiscard(s,slot,index);}
+   else action=()=>rackTake(s,slot,index);
+  }else{
+   label=s.rackFillArmed?'酒棚を選ぶ':sections?'棚 '+(index+1):'作り置き棚';
+   action=()=>{s.rackFillArmed=!s.rackFillArmed;notify(s,s.rackFillArmed?'仕込む酒を棚から選んでください':'仕込みを取り消しました');};
+  }
+ }else if(id==='fridge'){
+  floorShadow(cx,y+48,31,7);
+  box(cx-28,y+3,56,46,grad(cx-28,y,cx+28,y,'#dff6ff','#698b9e'),'#536886',6,1.5);
+  box(cx-23,y+8,43,36,grad(cx,y+8,cx,y+44,'#205168','#a7ecf2'),'#deffff',3,1.5);
+  box(cx-21,y+9,39,3,'#f0ffff',null,1);
+  for(const [i,key] of ['b','w','y'].entries())bottle(key,cx-15+i*13,y+29,.41);
+  box(cx-22,y+39,40,4,'#d9ffff',null,1);
+  poly([[cx-21,y+12],[cx-4,y+12],[cx-13,y+38],[cx-21,y+38]],'#e5ffff36');
+  box(cx+21,y+18,3,18,'#fff3db','#647a8a',1,1);
+  label='冷蔵庫';
+ }else if(id.startsWith('warmer')){
+  stationSurface(cx-29,y+35,58,17,'steel');
+  box(cx-21,cy+2,42,23,grad(cx-21,cy,cx+21,cy,'#e5a079','#994d59'),'#794655',8,1.5);
+  box(cx-27,cy+6,8,6,'#bb806f','#794655',2);
+  box(cx+19,cy+6,8,6,'#bb806f','#794655',2);
+  ell(cx,cy+2,21,8,grad(cx,cy-6,cx,cy+10,'#f9c3a0','#af5a63'),'#884c55',1.5);
+  ell(cx-1,cy-1,5,3,'#ffe0b6','#8f5460',1);
+  ell(cx,cy+18,3,3,m.phase==='empty'?'#9c5a58':'#ffe096');
+  for(const offset of [-10,0,10]){
+   const rise=(s.elapsed*13+offset+20)%14;
+   const dx=offset+Math.sin(s.elapsed*4+offset)*2;
+   g.save();g.globalAlpha=(m.phase==='empty'?.56:.94)*(1-rise/19);
+   poly([[cx+dx,cy-4-rise],[cx+dx-2,cy-8-rise],[cx+dx+1,cy-12-rise]],null,'#fffaf8',2,false);
+   g.restore();
+  }
+ }else if(id.startsWith('cooler')){
+  floorShadow(cx,y+47,29,7);
+  box(cx-24,cy+4,48,25,grad(cx-24,cy,cx+24,cy,'#d3f8ff','#538ba7'),'#4f7290',8,1.5);
+  ell(cx,cy+5,24,10,grad(cx,cy-4,cx,cy+13,'#5aa4d1','#b7fbff'),'#edffff',2);
+  for(const dx of [-17,-8,2,11,17]){
+   const yy=cy+3+dx%3;
+   poly([[cx+dx-4,yy],[cx+dx+1,yy-4],[cx+dx+5,yy],[cx+dx+3,yy+6],[cx+dx-3,yy+5]],'#dcfbff','#82c9ed',1);
+  }
+  bottle('b',cx,cy-1,.41,.22);
+  ell(cx,cy+12,21,5,'#aae9fa','#d8fbff',1);
+  box(cx-18,cy+18,3,6,'#ffffff88',null,1);
+ }else if(id.startsWith('wheel-')){
+  const wy=y+23;
+  stationSurface(cx-24,y+39,48,13,'wood');
+  poly([[cx-11,y+42],[cx,wy-2],[cx+11,y+42]],'#a26d81','#70495e',1.5);
+  ell(cx+2,wy+2,21,20,'#a36a94','#875e72',2);
+  ell(cx,wy,20,19,grad(cx,wy-20,cx,wy+20,'#855d9d','#c889b8'),'#f5bc72',3);
+  ell(cx,wy,17,16,null,'#fff0c3',1.5);
+  for(let i=0;i<8;i++){
+   const a=i*Math.PI/4,dx=Math.cos(a)*16,dy=Math.sin(a)*15;
+   poly([[cx,wy],[cx+dx,wy+dy]],null,'#f0b9d0',1.6,false);
+   if(i%2===0)poly([[cx+dx-4,wy+dy-4],[cx+dx+4,wy+dy-4],[cx+dx+3,wy+dy+3],[cx+dx-3,wy+dy+3]],
+    m.phase==='loaded'?'#ffd77c':'#fff3e8','#a37781',1);
+  }
+  ell(cx,wy,4,4,'#fff0b6','#9d6581',1);
+  label='観覧車台';
+ }else{
+  stationSurface(cx-30,cy+10,60,18,'steel');
+  if(id==='cutter-0'){
+   box(cx-23,cy-3,44,17,'#d5a67f','#f7cda5',4,2);
+   icon('p',cx-7,cy,21);
+   poly([[cx+3,cy+4],[cx+19,cy-12],[cx+21,cy-7],[cx+10,cy+6]],'#e3e4e6','#836a79',1);
+   box(cx+17,cy-13,11,4,'#ab6a6a',null,1);
+  }else if(id==='shaker'){
+   bottle('x',cx-9,cy-4,.69,-.09);icon('w',cx+17,cy+6,22);
+  }else if(id==='pourer'){
+   bottle('w',cx-13,cy-4,.64,-.19);icon('h',cx+15,cy+4,24);
+   poly([[cx+1,cy-15],[cx+12,cy-15],[cx+12,cy-7]],null,'#dfba83',3,false);
+  }else{icon('v',cx,cy-4,39);}
+ }
+ if(m?.phase!=='empty'&&m){
+  label=({heating:'加熱中',ready:id.startsWith('cooler')?'冷えた':'取り出す',warning:'過熱',failed:'掃除する',warm:'ぬるい',
+   chilling:'冷却中',cooking:'調理中',loading:'装填中',loaded:'取り出す',carried:'運搬中',running:'回転中',done:'台を回収',mixing:'準備中'})[m.phase]??label;
+ }
+ if(!interactive)return;
+ const timer=sections&&id.startsWith('cooler-')&&m.phase==='chilling';
+ txt(timer?machineLabel(s,m,label):label,cx,y+60,15,'#fffaf3',850,'center',w-3);
+ if(m?.progress&&!timer)gauge(x+8,y+70,w-16,3,m.progress,'#e8bb74');
+ if(active){
+  if(sections)box(x+7,y+67,w-14,3,'#ffe098',null,1);
+  else box(x+1,y+1,w-2,h-2,null,'#ffe098',6,2.6);
+  badge('↓',x+w-11,y+12,'#966131',9);
+ }
+ const aliases=[id,...(fixture.aliases??[])];
+ hit(hitId,x,y,w,h,action,aliases.filter(alias=>alias!==hitId));
 }
 function ingredientIcon({key,step}){
  return ({h:step>1?'h':'w',u:step>1?'u':'y',x:step>1?'p':'v',f:'q'})[key]??key;
@@ -3985,7 +4287,12 @@ function userPlay(s){
   drawActor(a,{male:true,scale:.58,tray:a.job?.returning?['f']:[]});
   if(!a.moving&&!a.job)txt(a.role==='floor'?'黒服':'バーテンダー',a.x,a.y+5,16,palette.ink,850,'center',a.role==='floor'?56:96);
  }
- if(o.job?.target&&o.moving)dotted(o.x,o.y,...o.job.target,'#934bb6');
+ if(o.job?.target&&o.moving){
+  let x=o.x,y=o.y;
+  for(const point of ownerRoutes.get(o.job)?.points??[o.job.target]){
+   dotted(x,y,...point,'#934bb6');[x,y]=point;
+  }
+ }
  if(s.escort)drawActor(s.escort,{scale:.72});
  const material=s.ingredient;
  const tray=o.job?.kind==='wheelRecover'&&o.job.returning?[...s.tray,'f']:
@@ -4143,9 +4450,9 @@ function play(){
 }
 function pauseMenu(s){
  hits=[];g.fillStyle='#2a193783';g.fillRect(0,0,W,H);
- card(367,174,546,383,'#fff3e8','#d5a3b9',24);
+ card(367,135,546,451,'#fff3e8','#d5a3b9',24);
  const confirmed=state.confirmPause;
- txt(confirmed?(confirmed==='retry'?'最初からやり直しますか？':'マップへ戻りますか？'):'一時停止',640,230,30,palette.ink,900,'center');
+ txt(confirmed?(confirmed==='retry'?'最初からやり直しますか？':'マップへ戻りますか？'):'一時停止',640,191,30,palette.ink,900,'center');
  if(confirmed){
   txt('この営業の途中経過は消えます',640,293,21,palette.quiet,850,'center');
   button('pause-confirm',confirmed==='retry'?'やり直す':'マップへ戻る',487,330,306,72,()=>{
@@ -4157,13 +4464,14 @@ function pauseMenu(s){
   button('pause-cancel','キャンセル',487,427,306,72,()=>{state.confirmPause=null;});
   return;
  }
- button('resume',state.resumed?'タップで再開':'営業に戻る',487,277,306,72,()=>{
+ button('resume',state.resumed?'タップで再開':'営業に戻る',487,233,306,72,()=>{
   state.paused=false;state.resumed=false;last=null;
  },'pink');
- button('pause-retry','やり直す',487,366,306,72,()=>{state.confirmPause='retry';});
- button('pause-map','マップへ戻る',487,455,306,72,()=>{state.confirmPause='map';});
+ button('pause-retry','やり直す',487,317,306,72,()=>{state.confirmPause='retry';});
+ button('pause-map','マップへ戻る',487,401,306,72,()=>{state.confirmPause='map';});
+ button('pause-manual','説明書',487,485,306,72,()=>openManual(),'purple',24);
 }
-const views={title,map,pre,tutorial,play,result,shop,staff,transfer,roster};
+const views={title,map,pre,tutorial,guide,manual,play,result,shop,staff,transfer,roster};
 function resize(){
  const scale=Math.min(innerWidth/W,innerHeight/H),ratio=devicePixelRatio||1;
  canvas.style.width=W*scale+'px';canvas.style.height=H*scale+'px';
@@ -4244,7 +4552,19 @@ window.HHC={stageCount:STAGES,state,rosters,pool,views,getOwnedHosts:()=>pool.fi
   const area=this.getHitAreas().find(a=>a.id===id||a.aliases.includes(id));
   return area?.id??null;
  },
- debug:{setSeed(n){shiftSeed=Number.isInteger(n)?n>>>0:null;},getLayout(){
+ debug:{
+ openManual,
+ skipGuides(skip=true){bypassGuides=Boolean(skip);return bypassGuides;},
+ openGuide(city,stage,id){
+  if(!valid(city,4)||!valid(stage,STAGES)||['guide','manual','transfer'].includes(state.screen))return false;
+  const {s,pages}=guideStage(config(city,stage));
+  const selected=id===undefined?pages:pages.filter(page=>page.id===id);
+  if(!selected.length)return false;
+  const {screen:back,paused}=state;
+  openGuide(s,selected,()=>{screen(back);state.paused=paused;});
+  return true;
+ },
+ setSeed(n){shiftSeed=Number.isInteger(n)?n>>>0:null;},getLayout(){
   const layout=structuredLayout(),fixtures=roomFixtures(state.shift);
   layout.fixtures=fixtures;
   layout.stands=Object.fromEntries(Object.entries(fixtures).map(([id,rect])=>[id,roomLayout().stand(rect)]));
