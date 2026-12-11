@@ -48,7 +48,7 @@ const TUNE={
 };
 const STAGES=12, LEGACY_STAGES=6;
 const previewMode=(globalThis.location?.pathname??'').includes('/preview/');
-const BUILD='r6b',runKey='happyHostClub_run_v1',backupKey='happyHostClub_backup';
+const BUILD='plan-a-v1',runKey='happyHostClub_run_v1',backupKey='happyHostClub_backup';
 const W=1280,H=720,canvas=document.querySelector('canvas');
 let g=canvas.getContext('2d');
 const portrait=matchMedia('(orientation: portrait)');
@@ -420,7 +420,7 @@ function normalizeRoster(raw,save){
   for(const id of saved)if(typeof id==='string'&&id!==FIXED_HOST&&ownedList.includes(id)&&!seen.has(id)){seen.add(id);rest.push(id);}
   return [FIXED_HOST,...rest].slice(0,cityCap(c));
  });
- return {owned:ownedList,lineups};
+ return {...raw,owned:ownedList,lineups};
 }
 // 既定の並び: その地区の出身ホスト → それ以外（プール順）、固定メンバーは除く
 function defaultOrder(city,save=state.save){
@@ -552,7 +552,10 @@ function config(city,stage,endless=false,easy=false){
 const int=(n,max)=>Number.isFinite(n)?Math.max(0,Math.min(max,Math.floor(n))):0;
 const safeJSON=text=>JSON.parse(text,(key,value)=>['__proto__','constructor','prototype'].includes(key)?undefined:value);
 function readSave(storageKey){
- try{return safeJSON(localStorage.getItem(storageKey));}catch{return null;}
+ try{
+  const raw=localStorage.getItem(storageKey);
+  return storageKey===key?JSON.parse(raw):safeJSON(raw);
+ }catch{return null;}
 }
 function load(data=readSave(key)){
  const levels=(source,items)=>({...source,...Object.fromEntries(items.map(([id,,cost])=>[id,int(source?.[id],cost.length)]))});
@@ -561,7 +564,7 @@ function load(data=readSave(key)){
  const legacyEndless=Array.from({length:4},(_,i)=>data?.legacyEndless?.[i]===true||
   (Array.isArray(data?.clear?.[i])&&data.clear[i].length===LEGACY_STAGES&&data.clear[i].every(stars=>stars>=1)));
  const save={...data,legacyDistricts,legacyEndless,coins:int(data?.coins,1e9),himeSeen:data?.himeSeen===true,tutorialSeen:data?.tutorialSeen===true,drinkTips:{...data?.drinkTips,hotPour:data?.drinkTips?.hotPour??data?.drinkTips?.w,shake:data?.drinkTips?.shake??data?.drinkTips?.k},keys:int(data?.keys,9),sound:data?.sound!==false,
- seenGuides:Object.fromEntries(Object.entries(data?.seenGuides??{}).filter(([,seen])=>seen===true)),
+ seenGuides:{...data?.seenGuides},
  clear:Array.from({length:4},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.clear?.[i]?.[j],3))),
  fails:Array.from({length:4},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.fails?.[i]?.[j],1e6))),
  endless:Array.from({length:4},(_,i)=>({...data?.endless?.[i],served:int(data?.endless?.[i]?.served,1e9),score:int(data?.endless?.[i]?.score,1e9)})),
@@ -572,8 +575,21 @@ function load(data=readSave(key)){
  save.roster=normalizeRoster(data?.roster,save);
  return save;
 }
+const planBackupKey='happyHostClub_backup_pre_planA_v1';
+let saveBackupReady=false;
+function canWriteProgress(){
+ if(previewMode)return false;
+ if(saveBackupReady)return true;
+ try{
+  const raw=localStorage.getItem(key);
+  if(raw!==null&&localStorage.getItem(planBackupKey)===null)localStorage.setItem(planBackupKey,raw);
+  saveBackupReady=true;
+ }catch{}
+ return saveBackupReady;
+}
+canWriteProgress();
 const state={screen:'title',save:load(),city:0,stage:0,shift:null,paused:false,orientationPaused:portrait.matches,tab:0,timeScale:1,result:null,rosterUi:null};
-const store=()=>{if(previewMode)return;try{localStorage.setItem(key,JSON.stringify(state.save));}catch{}};
+const store=()=>{if(!canWriteProgress())return;try{localStorage.setItem(key,JSON.stringify(state.save));}catch{}};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(v,b));
 let audio,gesture=false,fade=0,hits=[];
 function beep(freq=500,duration=.075,delay=0){
@@ -640,37 +656,37 @@ const legacyLayout={
 };
 const commonZones={hud:[0,0,1280,72],rail:[17,76,228,631],entrance:[246,76,72,564],
  lounge:[248,641,760,79],tray:[1014,440,253,272],side:[1014,76,253,364]};
+const planSlots=(ids,x,y,w)=>Object.fromEntries(ids.map((id,i)=>[id,[x+i*w,y,w,72]]));
 const standardTables=[[375,330],[625,330],[875,330],[375,460],[625,460],[875,460],[500,569],[750,569]];
 // U の座標は論理 1280×720。卓の基準点は座面、人物の座標は足元。
 const LAYOUT={
  U:{
-  zones:{hud:[0,0,1280,72],west:[0,76,444,436],east:[836,76,444,436],bar:[456,76,368,444],
-   reception:[8,524,440,112],lounge:[840,524,436,112],walk:[448,520,392,116],tray:[0,640,1280,80]},
+  zones:{hud:[0,0,1280,72],bar:[0,76,1280,119],showcase:[456,218,368,181],
+   reception:[8,566,424,72],lounge:[449,480,436,140],walk:[338,484,108,82],tray:[0,640,1280,80]},
   compact:true,tableGroups:{
-   3:[[220,186],[220,406],[1060,296]],
-   4:[[220,186],[220,406],[1060,186],[1060,406]],
-   5:[[108,186],[336,186],[220,406],[1060,186],[1060,406]],
-   6:[[108,186],[336,186],[220,406],[944,186],[1172,186],[1060,406]],
-   7:[[108,186],[336,186],[108,406],[336,406],[944,186],[1172,186],[1060,406]],
-   8:[[108,186],[336,186],[108,406],[336,406],[944,186],[1172,186],[944,406],[1172,406]]
+   3:[[110,286],[336,288],[1080,301]],
+   4:[[110,286],[336,288],[944,288],[1170,286]],
+   5:[[110,286],[336,288],[225,464],[944,288],[1170,286]],
+   6:[[110,286],[336,288],[225,464],[1055,464],[1170,286],[944,288]]
   },
-  ownerHome:[640,603],staffHomes:[[474,622],[520,622],[778,622]],
-  tableSpace:[-108,-102,216,208],swapSpace:[-106,42,84,64],tableFurniture:[-94,-60,188,93],
-  tableHit:[-101,-30,202,72],orderHit:[-108,-102,72,72],approach:{west:[58,71],center:[0,71],east:[-58,71]},seats:{guest:[46,-1],host:[-46,-1],second:[-13,-10]},callStands:[[-75,60],[75,60]],
-  wait:{start:[112,613],step:72,hit:[-36,-75,72,96],greet:[0,16],entryY:620,desk:[17,571,53,49]},
-  host:{center:1058,feet:613,step:72,hit:[-36,-86,72,108],pose:-8,scale:.76,nameY:3,statusY:18,bench:[8,34,420,26]},
+  ownerHome:[392,527],staffHomes:[[486,451],[904,443],[1002,592]],
+  tableSpace:[-107,-74,214,164],swapSpace:[-106,42,84,48],tableFurniture:[-94,-60,188,93],
+  tableHit:[-101,-29,202,71],orderHit:[-105,-74,70,45],approach:{west:[58,73],center:[0,73],east:[-58,73]},seats:{guest:[46,-1],host:[-46,-1],second:[-13,-10]},callStands:[[-75,60],[75,60]],
+  wait:{start:[108,628],step:70,hit:[-35,-53,70,63],greet:[0,8],entryY:628,desk:[17,586,53,49],compact:true},
+  host:{center:667,feet:587,step:72,hit:[-36,-78,72,103],pose:-4,scale:.64,nameY:7,statusY:23,title:[14,3,230,26],bench:[8,51,420,26]},
   action:{pause:[1138,0,134,72],hand:[12,644,82,72],slot:[96,644,72,72],
    selection:[320,644,284,72],clear:[608,644,90,72],fetch:[702,644,344,72],queue:[1054,644,72,72]},
-  sections:{kitchen:[456,76,368,74],shelf:[456,150,368,74],counter:[456,224,368,74],
-   appliances:[456,298,368,74],prep:[456,372,368,74],rack:[456,446,368,74]},
-  fixtureGroups:{cooler:[456,146],warmer:[602,222],wheel:[676,148]},
-  stand:([x,y,w,h])=>[x+w/2,y+h+3],
+  barLabels:[
+   ['ボトル棚',6,306],['カウンター・グラス',320,222],['ボトル冷蔵庫',550,102],
+   ['ウォーマー',660,162],['キッチン・カット台',830,160],['ストック棚 / 作り置き棚',998,208],['ゴミ箱',1214,60]
+  ],
+  worktops:{bar:[5,101,1269,74],showcase:[460,222,360,156]},
+  stand:([x,y,w,h])=>[x+w/2,y+h+(y<220?23:11)],
   fixtures:{
-   'cutter-0':[750,77,72,72],...rows(stocker,458,151,5,73),
-   ...rows(['fridge','wheel-0','wheel-1'],603,225,3,73),
-   ...rows(['cooler-0','cooler-1','warmer-0','warmer-1','warmer-2'],458,299,5,73),
-   ...rows(['pourer','mixer','shaker','bartender-priority','tower'],458,373,5,73),
-   ...rows(rackFixtures.slice(0,5),458,447,5,73)
+   ...planSlots(stocker,8,104,60),...planSlots(['pourer','mixer','shaker','bartender-priority'],316,104,60),
+   fridge:[558,104,92,72],...planSlots(['warmer-0','warmer-1','warmer-2'],656,104,66),
+   'cutter-0':[860,104,128,72],...planSlots(rackFixtures.slice(0,4),994,104,55),'rack-discard-mode':[1214,104,60,72],
+   ...planSlots(['cooler-0','cooler-1','wheel-0','wheel-1','tower'],460,306,72)
   }
  },
  A:{...legacyLayout,zones:{...commonZones,bar:[510,76,498,152],reception:[246,76,264,202],entrance:[246,278,72,362],floor:[318,278,690,362]},
@@ -689,46 +705,9 @@ const LAYOUT={
   fixtures:{...rows(stocker,479,78,5,73),...rows(appliances,479,154,4,91),...rows([...rackFixtures,'wheel-1','warmer-2'],1020,84,3,80)}}
 };
 let layoutName='U';
-const prepFixtures=['pourer','mixer','shaker','bartender-priority','tower'];
-function sectionOpen(s,name){
- if(name==='kitchen')return s.kitchen.length>0;
- if(name==='appliances')return s.coolers.length+s.pots.length>0;
- if(name==='prep')return prepFixtures.some(id=>FIXTURES[id].open(s));
- if(name==='rack')return s.rack.length>0;
- return true;
-}
 const roomLayout=()=>LAYOUT[layoutName];
 const structuredLayout=()=>JSON.parse(JSON.stringify(roomLayout()));
-function barSections(s){
- const {sections}=roomLayout();
- if(!sections)return null;
- const visible=Object.entries(sections).filter(([name])=>sectionOpen(s,name));
- // Keep small bars centered, with equipment rows in the same order at every stage.
- const top=76+(6-visible.length)*18;
- return Object.fromEntries(visible.map(([name,[x,,w,h]],i)=>[name,[x,top+i*74,w,h]]));
-}
-function roomFixtures(s){
- const {fixtures,sections,fixtureGroups}=roomLayout();
- if(!sections||!s)return fixtures;
- const visible=barSections(s),result={...fixtures};
- const center=(ids,left,width)=>{
-  if(!ids.length)return;
-  const x=left+(width-(ids.length*73-1))/2;
-  Object.assign(result,rows(ids,x,result[ids[0]][1],ids.length,73));
- };
- center(stocker.filter(id=>FIXTURES[id].open(s)),sections.shelf[0],sections.shelf[2]);
- center(prepFixtures.filter(id=>FIXTURES[id].open(s)),sections.prep[0],sections.prep[2]);
- center(rackFixtures.slice(0,5).filter(id=>FIXTURES[id].open(s)),sections.rack[0],sections.rack[2]);
- for(const [type,[left,width]] of Object.entries(fixtureGroups)){
-  center(Object.keys(fixtures).filter(id=>id.startsWith(type+'-')&&FIXTURES[id].open(s)),left,width);
- }
- for(const [id,[x,y,w,h]] of Object.entries(result)){
-  const name=Object.keys(sections).find(name=>sections[name][1]===y-1);
-  if(visible[name])result[id]=[x,visible[name][1]+1,w,h];
- }
- return result;
-}
-const fixtureRect=id=>roomFixtures(state.shift)[id];
+const fixtureRect=id=>roomLayout().fixtures[id];
 const fixtureTarget=id=>roomLayout().stand(fixtureRect(id));
 const fixtureName=id=>FIXTURES[id]?.name??'作り置き棚';
 function tablePositions(count){
@@ -813,7 +792,7 @@ function beginShift(cfg,upgrades=startingUpgrades(),tableCount=forcedTables??cfg
  state.shift={cfg,seed:shiftSeed,upgrades,hosts,owner:{...actor(...ownerHome(),ownerLook),job:null,queue:[],trail:[]},
   tables:tableLayout(tableCount),
   absentHost:pool.find(h=>h.home===cfg.city&&!picked.includes(h))??pool.find(h=>!picked.includes(h)),
-  layout:layoutName,floorVersion:2,ingredient:null,waiting:[],tray:[],trayQuality:[],trayAt:[],trayIds:[],nextItemId:0,...shiftEquipment(cfg,shop),
+  layout:layoutName,ingredient:null,waiting:[],tray:[],trayQuality:[],trayAt:[],trayIds:[],nextItemId:0,...shiftEquipment(cfg,shop),
   rackExpired:[],preview:null,wasteCost:0,quality:{fresh:0,direct:0,warm:0,good:0,perfect:0},
   stats:newStats(),comboState:newCombo(),callState:newCall(),
   staff:makeStaff(cfg,shop),trayCapacity:2+upgrades.host.tray,selectedHost:null,selection:{guest:null},escort:null,
@@ -1655,9 +1634,8 @@ function ownerRoute(from,target){
  if(!tableFurniture)return [target];
  const furniture=state.shift.tables.map(t=>translated(tableFurniture,t.x,t.y));
  furniture.push(wait.desk,translated(host.bench,...zones.lounge),
-  translated([-38,-58,76+(waitingLimit-1)*wait.step,58],...wait.start));
- // Equipment fronts end before the standing strip for each row.
- furniture.push(...Object.values(barSections(state.shift)).map(([x,y,w,h])=>[x,y+10,w,h-15]));
+  translated([-38,-43,76+(waitingLimit-1)*wait.step,43],...wait.start));
+ furniture.push(...Object.values(roomLayout().worktops));
  const blocked=furniture.map(([x,y,w,h])=>[x-13,y-5,w+26,h+10]);
  const clear=(a,b)=>!blocked.some(rect=>crossesRect(a,b,rect));
  if(clear(from,target))return [target];
@@ -2049,7 +2027,7 @@ const startingUpgrades=()=>{
 let transferInput=null,transferCandidate=null,transferMessage='',titleMessage='';
 const updateMessage='ゲームが更新されたため、続きからは使えません';
 function discardRun(){
- if(previewMode)return;
+ if(!canWriteProgress())return;
  try{localStorage.removeItem(runKey);}catch{}
 }
 function readRun(){
@@ -2120,7 +2098,7 @@ function resumeShift(snap){
  return s;
 }
 function snapshotRun(){
- if(previewMode||state.screen!=='play')return false;
+ if(state.screen!=='play'||!canWriteProgress())return false;
  const s=state.shift,{city,stage,endless}=s.cfg,savedAt=Date.now();
  s.nextSnapshot=s.elapsed+TUNE.runSaveInterval;
  try{
@@ -2138,13 +2116,8 @@ function resumeRun(){
   const shift=resumeShift(run.shift);
   if(shift.cfg.city!==run.city||shift.cfg.stage!==run.stage||shift.cfg.endless!==run.endless||
    shift.elapsed!==run.elapsed||!shift.upgrades?.city?.[run.city]||
-   shift.tables.length<3||shift.tables.length>8)throw new Error();
+   shift.tables.length<3||shift.tables.length>6)throw new Error();
   state.city=run.city;state.stage=run.stage;state.shift=shift;state.result=null;
-  if(shift.layout==='U'&&shift.floorVersion!==2){
-   window.HHC.debug.setLayout('U',true);shift.floorVersion=2;
-   [shift.owner.x,shift.owner.y]=ownerHome();
-   shift.owner.trail=[ownerHome()];
-  }
   screen('play');state.resumed=true;state.paused=true;last=null;
   return true;
  }catch{
@@ -2175,7 +2148,7 @@ function decodeCode(code){
  try{
   const raw=atob(body.replaceAll('-','+').replaceAll('_','/'));
   if(raw.length>TUNE.transferMaxBytes)return fail('コードが大きすぎます');
-  const entry=safeJSON(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(raw,c=>c.charCodeAt(0))));
+  const entry=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(raw,c=>c.charCodeAt(0))));
   if(entry?.v!==1||entry.app!=='happyHostClub')return fail('対応していないコードです');
   if(!entry.data||typeof entry.data!=='object'||Array.isArray(entry.data))return fail('進行データが見つかりません');
   return {ok:true,data:load(entry.data)};
@@ -2184,8 +2157,9 @@ function decodeCode(code){
 function replaceProgress(data,backup=true){
  try{
   if(!previewMode){
-  if(backup)localStorage.setItem(backupKey,JSON.stringify(state.save));
-  localStorage.setItem(key,JSON.stringify(data));
+   if(!canWriteProgress())throw new Error();
+   if(backup)localStorage.setItem(backupKey,JSON.stringify(state.save));
+   localStorage.setItem(key,JSON.stringify(data));
   }
  }catch{return {ok:false,reason:'進行データを保存できませんでした'};}
  discardRun();
@@ -2880,7 +2854,8 @@ const operationGuides=[
   booth(366,360,roomThemes[0],.48);lowTable(366,360,roomThemes[0],.48);
  },open:s=>!s.cfg.city&&!s.cfg.stage&&!s.cfg.endless,steps:[
   '受付のお客様、空き卓の順にタップ。',
-  '待機中のホストを選び、ホスト待ちの卓へ。',
+  'フロア下中央の待機ラウンジでホストを選ぶ。',
+  '選んだホストを、ホスト待ちの卓へ案内する。',
   '光る設備をタップするとオーナーが取りに行く。',
   '品物がトレイに載ったら、注文した卓へ運ぶ。',
   '会話後は卓をタップして会計、もう一度で片付け。']},
@@ -2942,7 +2917,7 @@ const operationGuides=[
   'カット台をタップして仕込み、'+TUNE.fruitSec+'秒待つ。',
   '完成したら取り出し、注文した卓へ運ぶ。']},
  {id:'cooler',fixture:'cooler-0',title:'クーラー・シャンパン',steps:[
-  '冷蔵庫でボトルを取り、クーラーをタップ。',
+  '冷蔵庫でボトルを取り、中央のクーラーをタップ。',
   TUNE.coolerSec+'秒で冷える。クーラーをタップして取り出す。',
   '卓へ運び、圧力リングの緑の帯で卓をタップ。',
   'コールが出たら卓をタップ（空きホスト２人）。']},
@@ -2973,7 +2948,7 @@ const operationGuides=[
   '「補充」をタップして優先する仕事を切り替える。',
   '観覧車の装填を任せるにはお店での強化が必要。']},
  {id:'wheel',fixture:'wheel-0',title:'テキーラ観覧車台',steps:[
-  '酒棚のテキーラを取り、観覧車台をタップ。',
+  '酒棚のテキーラを取り、中央の観覧車台をタップ。',
   'トレイに載せて卓へ。台に「取り出す」が出たらタップ。',
   '４杯が回る。終盤の色帯で卓をタップすると加点。',
   '回転が終わった卓をタップして台を回収。']},
@@ -3638,30 +3613,30 @@ function userTableDetails(s,t){
   active.forEach((o,i)=>{
    const xx=start+i*ow,chosen=selected?.o===o;
    const [fill,stroke]=chosen?['#ffe9b6','#ae6a39']:['#fff8ef','#987295'];
-   box(xx+2,oy+4,ow-4,38,fill,stroke,14,chosen?3:1.5);
-   poly([[xx+ow/2-6,oy+41],[xx+ow/2,oy+48],[xx+ow/2+6,oy+41]],fill,stroke,1.5);
-   icon(o.key,xx+ow/2-9,oy+23,25);
+   box(xx+2,oy+2,ow-4,32,fill,stroke,14,chosen?3:1.5);
+   poly([[xx+ow/2-6,oy+33],[xx+ow/2,oy+40],[xx+ow/2+6,oy+33]],fill,stroke,1.5);
+   icon(o.key,xx+ow/2-9,oy+18,23);
    const mark={wait:'○',prep:'…',ready:'✓'}[orderState(s,t,o)];
-   if(mark)txt(mark,xx+ow/2+15,oy+24,18,palette.ink,900,'center');
+   if(mark)txt(mark,xx+ow/2+15,oy+18,18,palette.ink,900,'center');
    hit('order-'+t.id+'-'+b.orders.indexOf(o),xx,oy,ow,oh,()=>{
     s.orderSelection={table:t.id,guest:b.id,index:b.orders.indexOf(o)};
    });
   });
  }else{
-  box(x-66,oy+17,132,31,'#fff8ef','#987295',12,1.5);
-  txt(phase,x,oy+32,18,palette.ink,850,'center');
+  box(x-66,oy+3,132,28,'#fff8ef','#987295',12,1.5);
+  txt(phase,x,oy+17,18,palette.ink,850,'center');
  }
  if(b&&b.pref!==null&&t.waitingHost){
   const host=s.hosts[b.nominate],type=types[b.pref];
-  txt(host?'指名 '+host.name:b.nominate!==null?'指名不在':type?.name??'',x,oy+65,16,palette.ink,850,'center',194);
+  txt(host?'指名 '+host.name:b.nominate!==null?'指名不在':type?.name??'',x,oy+50,16,palette.ink,850,'center',194);
  }
  if(b&&t.phase!=='reserved')gauge(x-20,y+47,126,9,left,urgent?'#df5268':'#66b495');
  const score=s.effects.findLast(e=>e.score&&e.table===t.id);
  if(score)darkLabel(x-22,y+62,128,23,score.text,18);
  else if(t.bubble&&t.phase==='talk'&&!t.cork&&!t.call&&!t.wheel){
   const bubble=t.bubble;
-  bubble.x=x+42;bubble.y=y+82;
-  box(x-22,y+64,128,36,'#fff4ee','#b497b1',8,1.5);
+  bubble.x=x+42;bubble.y=y+75;
+  box(x-22,y+62,128,26,'#fff4ee','#b497b1',8,1.5);
   txt(bubble.text,bubble.x,bubble.y,16,palette.ink,850,'center',120);
  }
  // This label sits outside the actors and tabletop.
@@ -3673,7 +3648,21 @@ function userTableDetails(s,t){
 function tableArt(s,t){
  const {x,y,id,phase,guest:b}=t;
  const theme=roomThemes[s.cfg.city];
- const vip=s.cfg.rank>=TUNE.hime.firstRank&&t.slot===0;
+ const plan=layoutName==='U',vip=plan?id===4:s.cfg.rank>=TUNE.hime.firstRank&&t.slot===0;
+ if(plan){
+  floorShadow(x,y+25,105,35);
+  ell(x,y-2,104,54,vip?'#652845':'#573847',vip?'#e5b27f':'#a77576',1.5);
+  ell(x,y-2,98,48,null,'#f2ba8852',1);
+  if(vip){
+   box(x-105,y-59,210,103,null,'#cb8b87',13,2);
+   for(const side of [-1,1]){
+    const xx=x+side*91;
+    poly([[xx-10,y-61],[xx+10,y-61],[xx+14,y+29],[xx-14,y+29]],
+     grad(xx-14,y,xx+14,y,'#5e2545','#a2506a'),'#c47c83',1.5);
+    for(const dx of [-7,1,8])poly([[xx+dx,y-56],[xx+dx*1.4,y+25]],null,'#e4a5a461',1.4,false);
+   }
+  }
+ }
  const {compact,tableHit}=roomLayout();
  booth(x,y,vip?{...theme,trim:'#dda94f'}:theme,tableHit?.94:.74);
  for(const h of t.hosts)if(h.state==='talk')drawHost(s,h,true);
@@ -3835,45 +3824,58 @@ function stemGlass(x,y){
   grad(x-6,y,x+6,y,'#bed7e4','#ffffff'), '#80758f',1.1);
  box(x-3.8,y-12,1.5,8,'#fff',null,1);
 }
-function barSection(s,name,[x,y,w,h]){
- const material={shelf:'wood',rack:'wood',counter:'stone',kitchen:'stone',appliances:'steel',prep:'stone'}[name];
- stationSurface(x+2,y+19,w-4,h-24,material);
- if(name==='shelf'||name==='rack'){
-  box(x+8,y+4,w-16,46,grad(x,y+4,x,y+50,'#81566b','#c6a08d'),'#9e705f',8,1.5);
-  box(x+12,y+43,w-24,8,grad(x,y+43,x,y+51,'#ffdfb1','#b9836d'),'#ab7866',3);
+function planBar(s){
+ const {worktops,barLabels}=roomLayout();
+ const [x,y,w,h]=worktops.bar;
+ box(x,76,w,92,grad(0,76,0,168,'#794d44','#442735'),'#b37d62',11,2);
+ for(let joint=26;joint<w;joint+=84)box(joint,79,1,85,'#efbc8334',null,0);
+ floorShadow(640,185,633,15);
+ stationSurface(x,y+20,w,h-24,'wood');
+ const [sx,sy,sw,sh]=roomLayout().fixtures['cooler-0'];
+ stationSurface(sx,sy+12,sw*5,sh-15,'wood');
+ for(let i=0;i<14;i++){
+  const px=48+i*91;
+  floorShadow(px,191,15,4);
+  poly([[px-9,183],[px-11,191],[px+11,191],[px+9,183]],'#542d42','#ce9a79',1.5);
+  ell(px,182,13,5,'#a36270','#f3c293',1.5);
  }
- box(x+3,y+53,w-6,16,stationMaterials[material][3],null,4);
- if(name==='kitchen'){
-  const m=s.kitchen[0],label=machineLabel(s,m,'');
-  txt('キッチン',x+70,y+38,22,palette.ink,900,'center');
-  if(label){
-   box(x+127,y+26,140,25,m.phase==='ready'?'#c3edcf':'#fff0d8','#bc9293',9,1.5);
-   txt(label,x+197,y+39,18,palette.ink,900,'center',128);
+ box(8,103,300,51,grad(8,103,8,154,'#7b493b','#e8bf76'),'#e6ac76',7,1.5);
+ for(const [i,id] of stocker.entries()){
+  if(!FIXTURES[id].open(s))bottle(id.endsWith('v')?'y':id.at(-1),38+i*60,127,.72);
+ }
+ for(const [i,id] of ['pourer','mixer','shaker','bartender-priority'].entries()){
+  if(!FIXTURES[id].open(s))stemGlass(346+i*60,134);
+ }
+ const closed=['fridge','warmer-0','cutter-0','rack-0','rack-discard-mode'].filter(id=>!FIXTURES[id].open(s));
+ if(closed.length){
+  const display={...s,cfg:{drinks:['b']},pots:[emptyPot()],kitchen:[emptyPot()],rack:[null]};
+  g.save();g.globalAlpha=.58;
+  for(const id of closed)drawFixture(display,id,roomLayout().fixtures[id],true,false,false);
+  g.restore();
+ }
+ if(!s.coolers.length){
+  box(473,329,46,26,'#6ea3b4','#deffff',7,2);
+  ell(496,330,23,7,'#aad6df','#deffff',1.5);
+  bottle('c',496,326,.63,.22);
+ }
+ if(!s.wheels.length){
+  ell(640,337,22,22,'#704b6b','#ffdb9e',2);
+  for(let i=0;i<8;i++){
+   const a=i*Math.PI/4;
+   poly([[640,337],[640+22*Math.cos(a),337+22*Math.sin(a)]],null,'#ffdb9e',1.4,false);
   }
  }
- if(name==='counter'){
-  for(let i=0;i<3;i++)stemGlass(x+32+i*29,y+33);
-  txt('カウンター',x+63,y+60,15,'#fffaf3',850,'center');
-  if(!s.wheels.length){
-   const cx=x+w-63;
-   floorShadow(cx,y+48,29,5);
-   box(cx-24,y+26,48,22,grad(cx-24,y,cx+24,y,'#f0fbff','#7f9eb7'),'#688299',7,1.5);
-   ell(cx,y+27,24,8,'#a3e4f5','#f1fbff',1.5);
-   for(const dx of [-16,-8,8,16])box(cx+dx-3,y+23+dx%3,7,7,'#e5f7ff','#9ed9f0',2,1);
-   bottle('c',cx,y+21,.52,.27);
-   ell(cx,y+32,20,3,'#bbeaf6');
-  }
- }
- if(name==='shelf'&&equipment(s.cfg.equipmentRank??s.cfg.rank).bottles.length<=3){
-  txt('ボトル棚',x+48,y+29,16,'#fff6e6',850,'center',76);
+ if(!FIXTURES.tower.open(s))for(const [dx,dy] of [[-12,0],[0,0],[12,0],[0,-16]])stemGlass(784+dx,349+dy);
+ for(const [label,left,width] of barLabels){
+  box(left,77,width,24,'#302437','#fff0db',8,1.5);
+  txt(label,left+width/2,89,17,'#fff8ed',850,'center',width-12);
  }
 }
 function fixtureArt(s){
- const {zones}=roomLayout(),sections=barSections(s),fixtures=roomFixtures(s);
+ const {zones,fixtures}=roomLayout(),plan=layoutName==='U';
  const [bx,by,bw,bh]=zones.bar;
- if(sections){
-  for(const [name,rect] of Object.entries(sections))barSection(s,name,rect);
- }else{
+ if(plan)planBar(s);
+ else{
   box(bx,by,bw,bh,'#4c3949','#b78e7a',11,2);
   const [sx,sy]=fixtures[stocker[0]],[endX]=fixtures[stocker.at(-1)];
   box(sx,sy+3,endX-sx+72,67,'#382b3b','#9d7169',6,2);
@@ -3889,7 +3891,10 @@ function fixtureArt(s){
   const m=readyMachine(s,id);
   if(m?.phase==='heating'&&orders.some(o=>o.key===m.key))next.add(id);
  }
- for(const [id,rect] of Object.entries(fixtures))drawFixture(s,id,rect,sections,next.has(id));
+ for(const [id,rect] of Object.entries(fixtures)){
+  if(plan&&FIXTURES[id].open(s))box(rect[0]+2,rect[1]+51,rect[2]-4,17,'#55313d',null,4);
+  drawFixture(s,id,rect,plan,next.has(id));
+ }
 }
 function drawFixture(s,id,[x,y,w,h],sections,active=false,interactive=true){
  const cx=x+w/2,cy=y+(sections?(/^(warmer|cooler)-/.test(id)?17:23):30);
@@ -3947,12 +3952,12 @@ function drawFixture(s,id,[x,y,w,h],sections,active=false,interactive=true){
   label=({v:'割り物ベース',c:'シャンパン',y:'ウイスキー'})[key]??label;
  }else if(id.startsWith('rack-')){
   const index=Number(id.slice(-1)),slot=s.rack[index];
-  box(x+5,y+10,62,34,grad(x,y+10,x,y+44,'#65465d','#ad8071'),'#b48b77',5,1.5);
-  stationSurface(x+4,y+39,64,13,'wood');
+  box(x+4,y+10,w-8,34,grad(x,y+10,x,y+44,'#65465d','#ad8071'),'#b48b77',5,1.5);
+  stationSurface(x+4,y+39,w-8,13,'wood');
   if(slot){
    icon(slot.key,cx,cy-7,29);
    const [fresh,life]=rackLife[slot.key],age=s.elapsed-slot.at;
-   if(slot.quality!=='preparing')gauge(x+9,y+48,54,4,slot.quality==='warm'?(life-age)/life:1-age/fresh,slot.quality==='warm'?'#eab068':'#90e0c8');
+   if(slot.quality!=='preparing')gauge(x+9,y+48,w-18,4,slot.quality==='warm'?(life-age)/life:1-age/fresh,slot.quality==='warm'?'#eab068':'#90e0c8');
    label=slot.pending?'準備中':slot.quality==='warm'?'ぬるい':'新鮮';
    if(s.rackDiscardMode){hitId='rack-discard-'+index;action=()=>rackDiscard(s,slot,index);}
    else action=()=>rackTake(s,slot,index);
@@ -4031,7 +4036,7 @@ function drawFixture(s,id,[x,y,w,h],sections,active=false,interactive=true){
  }
  if(!interactive)return;
  const timer=sections&&id.startsWith('cooler-')&&m.phase==='chilling';
- txt(timer?machineLabel(s,m,label):label,cx,y+60,15,'#fffaf3',850,'center',w-3);
+ txt(timer?machineLabel(s,m,label):label,cx,y+60,14,'#fffaf3',850,'center',w-10);
  if(m?.progress&&!timer)gauge(x+8,y+70,w-16,3,m.progress,'#e8bb74');
  if(active){
   if(sections)box(x+7,y+67,w-14,3,'#ffe098',null,1);
@@ -4208,8 +4213,27 @@ function userFloor(){
  if(!roomCache.has('U')){
   const layer=document.createElement('canvas'),main=g;
   layer.width=W;layer.height=H;g=layer.getContext('2d');
-  box(0,72,W,568,grad(0,72,0,640,'#e3dfef','#f5e8e5'),null,0);
-  for(let y=72;y<640;y+=32)for(let x=0;x<W;x+=42)box(x,y,42,32,null,'#fff8ff67',0,1);
+  box(0,72,W,568,grad(0,72,0,640,'#51313b','#281e2a'),null,0);
+  for(let y=72;y<640;y+=22)for(let x=(y%44===6?-62:0);x<W;x+=124){
+   box(x,y,124,22,null,'#d0967828',0,1);
+   box(x+3,y+3,119,1,'#e5ae751b',null,0);
+  }
+  const [x,y,w,h]=roomLayout().zones.showcase,cx=x+w/2;
+  floorShadow(cx,y+h-11,w/2,23);
+  ell(cx,y+h/2,w/2,h/2,grad(cx,y,cx,y+h,'#925762','#4b2e43'),'#c28679',2);
+  ell(cx,y+h/2,w/2-7,h/2-7,null,'#ffcb9f67',1);
+  const light=g.createRadialGradient(0,0,10,0,0,104);
+  light.addColorStop(0,'#ffcf82b0');light.addColorStop(1,'#ffcf8200');
+  g.save();g.translate(cx,y+69);g.scale(1.7,.77);
+  ell(0,0,104,104,light);g.restore();
+  poly([[cx,y+4],[cx,y+55]],null,'#ffdcaa',2,false);
+  ell(cx,y+44,43,14,null,'#f9c77e',2);
+  for(const dx of [-40,-21,0,21,40]){
+   const yy=y+56-Math.abs(dx)*.28;
+   ell(cx+dx,yy-13,4,5,'#fff0b8');
+   poly([[cx+dx-4,yy],[cx+dx+4,yy],[cx+dx,yy+10]],'#ffe0a0');
+  }
+  darkLabel(cx-109,y+h-13,218,27,'シャンパンコール',19);
   roomCache.set('U',layer);g=main;
  }
  g.drawImage(roomCache.get('U'),0,0);
@@ -4217,9 +4241,10 @@ function userFloor(){
 function hostLounge(s){
  const {zones,host}=roomLayout(),[x,y,w,h]=zones.lounge;
  card(x,y,w,h,'#e2eee3','#93b7a4',17);
- txt('ホスト待機ラウンジ',x+(host.titleX??14),y+21,21,palette.ink,900);
+ const [tx,ty,tw,th]=host.title??[host.titleX??14,8,230,26];
+ txt('ホスト待機ラウンジ',x+tx,y+ty+th/2,21,palette.ink,900,'left',tw);
  const count=s.hosts.filter(h=>h.state==='standby'||h.state==='reserved').length;
- txt('待機 '+count+'人',x+w-14,y+21,20,palette.ink,900,'right');
+ txt('待機 '+count+'人',x+w-14,y+(layoutName==='U'?16:21),20,palette.ink,900,'right');
  const [bx,by,bw,bh]=translated(host.bench,x,y);
  floorShadow(bx+bw/2,by+bh+8,bw/2,12);
  box(bx+9,by+bh-4,9,9,'#638378',null,2);
@@ -4249,29 +4274,30 @@ function loungeHosts(s){
 function waitingReception(s){
  const {zones,wait}=roomLayout(),[x,y,w,h]=zones.reception;
  card(x,y,w,h,'#fae1e7','#c98b9f',17);
- txt('受付・お客様待ち',x+14,y+21,23,palette.ink,900);
- card(x+w-112,y+7,100,29,'#fff8f4','#cba3af',12);
- txt('待ち '+s.waiting.length+'組',x+w-62,y+21,20,palette.ink,900,'center');
+ txt('受付・お客様待ち',x+14,y+(wait.compact?11:21),wait.compact?18:23,palette.ink,900);
+ card(x+w-112,y+(wait.compact?1:7),100,wait.compact?20:29,'#fff8f4','#cba3af',12);
+ txt('待ち '+s.waiting.length+'組',x+w-62,y+(wait.compact?11:21),wait.compact?16:20,palette.ink,900,'center');
  const [dx,dy,dw,dh]=wait.desk;
  floorShadow(dx+dw/2,dy+dh+3,dw*.56,8);
- person(dx+dw/2,dy+20,cast[2],{scale:.49,seated:true});
+ person(dx+dw/2,dy+(wait.compact?27:20),cast[2],{scale:wait.compact?.34:.49,seated:true});
  box(dx+3,dy+18,dw-6,dh-18,grad(dx,dy+18,dx,dy+dh,'#f6c4cf','#b7758c'),'#ba778e',8,2);
  stationSurface(dx,dy+12,dw,16,'wood');
  txt('受付',dx+dw/2,dy+36,16,palette.ink,900,'center');
- if(s.preview)txt('来店予告 '+names[s.preview.key],x+w-14,y+47,14,palette.ink,850,'right',w-28);
+ if(s.preview)txt('来店予告 '+names[s.preview.key],x+w-119,y+(wait.compact?11:47),14,palette.ink,850,'right',126);
  s.waiting.forEach((b,i)=>{
   const [gx,gy]=waitXY(i);
+  const back=wait.compact?38:58;
   if(b.reserved)ell(gx,gy,27,8,'#ffd892','#ab6d3d',2);
   // お客様は受付のソファーに座って待つ
   floorShadow(gx,gy,38,9);
-  box(gx-34,gy-58,68,50,grad(gx,gy-58,gx,gy-8,'#fce4ea','#dc9caf'),'#c98b9f',10,2);
-  person(gx,gy-10,b.look,{scale:.6,face:b.face,seated:true});
+  box(gx-34,gy-back,68,back-8,grad(gx,gy-back,gx,gy-8,'#fce4ea','#dc9caf'),'#c98b9f',10,2);
+  person(gx,gy-(wait.compact?5:10),b.look,{scale:wait.compact?.40:.6,face:b.face,seated:true});
   box(gx-34,gy-22,68,18,grad(gx,gy-22,gx,gy-4,'#fad0da','#c88da2'),'#c98b9f',6,2);
   box(gx-38,gy-26,7,26,'#f3c3d1','#c98b9f',3,1.5);
   box(gx+31,gy-26,7,26,'#f3c3d1','#c98b9f',3,1.5);
-  if(b.hime)crown(gx,gy-62,.55);
+  if(b.hime)crown(gx,gy-back-3,.5);
   const patience=b.patience/b.maxPatience;
-  gauge(gx-22,gy-64,44,5,patience,patience<.25?'#cf4762':'#54a58d');
+  gauge(gx-22,gy-back-5,44,4,patience,patience<.25?'#cf4762':'#54a58d');
   if(!b.reserved)hit('guest-'+b.id,...translated(wait.hit,gx,gy),()=>greet(s,b),['hall-guest-'+b.id]);
  });
 }
@@ -4285,7 +4311,10 @@ function userPlay(s){
  loungeHosts(s);
  for(const a of s.staff){
   drawActor(a,{male:true,scale:.58,tray:a.job?.returning?['f']:[]});
-  if(!a.moving&&!a.job)txt(a.role==='floor'?'黒服':'バーテンダー',a.x,a.y+5,16,palette.ink,850,'center',a.role==='floor'?56:96);
+  if(!a.moving&&!a.job){
+   const [label,width]=a.role==='floor'?['黒服',54]:['バーテンダー',108];
+   darkLabel(a.x-width/2,a.y+1,width,20,label,14);
+  }
  }
  if(o.job?.target&&o.moving){
   let x=o.x,y=o.y;
@@ -4565,7 +4594,7 @@ window.HHC={stageCount:STAGES,state,rosters,pool,views,getOwnedHosts:()=>pool.fi
   return true;
  },
  setSeed(n){shiftSeed=Number.isInteger(n)?n>>>0:null;},getLayout(){
-  const layout=structuredLayout(),fixtures=roomFixtures(state.shift);
+  const layout=structuredLayout(),fixtures=roomLayout().fixtures;
   layout.fixtures=fixtures;
   layout.stands=Object.fromEntries(Object.entries(fixtures).map(([id,rect])=>[id,roomLayout().stand(rect)]));
   return layout;
