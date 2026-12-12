@@ -3501,7 +3501,7 @@ function openManual(id){
 function closeManual(){
  const {back,paused}=state.manual;
  if(coopMode&&back==='coopLobby')coopLobbyOverlay?.show();
- state.manual=null;state.screen=back;state.paused=paused;
+ state.manual=null;state.screen=back;if(!coopIsGuest())state.paused=paused;
  hits=[];fade=.22;last=null;
 }
 const previewSeenGuides={};
@@ -3675,6 +3675,7 @@ function result(){
   if(s.cfg.coopChallenge&&!s.cfg.endless)txt(coopTargets(s.cfg),927,510,21,palette.ink,850,'center',555);
   if(!r.saved)txt('進行データを保存できませんでした',927,540,19,'#a33a56',850,'center');
   button('result-lobby','ロビーへ戻る',58,606,264,72,returnToCoopLobby);
+  button('result-home','ホームへ戻る',340,606,234,72,()=>requestCoopHome());
   if(!coopIsGuest())button('result-next',r.stars?'ステージ選択':'もう一度挑戦',924,598,296,72,
    ()=>{if(r.stars)showCoopSelection();else startCoopStage(state.city,state.stage,s.cfg.endless);},'pink',22);
   return;
@@ -4885,9 +4886,11 @@ function userPlay(s){
   txt([double?'VIP ダブルボトル':null,wave?'来店ウェーブ':null].filter(Boolean).join('　')||'★３　'+goals,1122,55,18,'#ffdf8e',850,'right',445);
  }else if(goals)txt('★３　'+goals,1122,55,18,'#ffdf8e',850,'right',445);
 
- if(coopIsGuest())button('coop-leave','退出',...action.pause,returnToCoopLobby,'light',20);
- else button('pause','一時停止',...action.pause,()=>{state.paused=true;snapshotRun();},'light',20);
- if(state.paused)pauseMenu(s);
+ button('pause','一時停止',...action.pause,()=>{
+  if(coopIsGuest())coopGuestPaused=true;
+  else{state.paused=true;snapshotRun();}
+ },'light',20);
+ if(state.paused||coopGuestPaused)pauseMenu(s);
 }
 function play(){
  const s=state.shift,c=s.cfg,o=s.owner,{tableGroups,hallHit}=roomLayout();
@@ -5022,11 +5025,16 @@ function play(){
 function pauseMenu(s){
  if(coopMode){
   hits=[];g.fillStyle='#2a193783';g.fillRect(0,0,W,H);
-  card(367,163,546,400,'#fff3e8','#d5a3b9',24);
-  txt('一時停止',640,219,30,palette.ink,900,'center');
-  if(!coopIsGuest())button('resume','営業に戻る',487,255,306,68,()=>{state.paused=false;last=null;},'pink');
-  button('pause-manual','説明書',487,344,306,68,()=>openManual());
-  button('coop-leave','ロビーへ戻る',487,433,306,68,returnToCoopLobby);
+  card(367,135,546,451,'#fff3e8','#d5a3b9',24);
+  txt('一時停止',640,191,30,palette.ink,900,'center');
+  if(!coopIsGuest()||coopGuestPaused)button('resume','営業に戻る',487,233,306,72,()=>{
+   if(coopIsGuest())coopGuestPaused=false;
+   else{state.paused=false;last=null;}
+  },'pink');
+  else txt('ホストが営業を一時停止しています',640,269,22,palette.quiet,850,'center');
+  button('pause-home','ホームへ戻る',487,317,306,72,()=>requestCoopHome(true));
+  button('coop-leave','ロビーへ戻る',487,401,306,72,returnToCoopLobby);
+  button('pause-manual','説明書',487,485,306,72,()=>openManual(),'purple',24);
   return;
  }
  hits=[];g.fillStyle='#2a193783';g.fillRect(0,0,W,H);
@@ -5067,7 +5075,7 @@ function draw(){
  views[state.screen]();
  if(fade>0){g.fillStyle='rgba(255,239,227,'+(fade/.22*.68)+')';g.fillRect(0,0,W,H);}
 }
-let last=null;
+let last=null,frameId;
 function advanceFrame(dt){
  state.orientationPaused=portrait.matches;
  if(coopIsGuest()){coopSession.frame();return;}
@@ -5078,7 +5086,7 @@ function advanceFrame(dt){
 function frame(now){
  const dt=last===null?0:clamp((now-last)/1000,0,.05);last=now;
  if(!coopMode||!document.hidden)advanceFrame(dt);
- fade=Math.max(0,fade-dt);draw();requestAnimationFrame(frame);
+ fade=Math.max(0,fade-dt);draw();frameId=requestAnimationFrame(frame);
 }
 canvas.addEventListener('pointerdown',event=>{
  event.preventDefault();
@@ -5094,13 +5102,14 @@ canvas.addEventListener('pointerdown',event=>{
  tap(x,y);
 });
 function tap(x,y){
+ if(coopMode&&(coopGoingHome||coopHomeDialog))return false;
  state.orientationPaused=portrait.matches;
  if(state.orientationPaused)return false;
  draw();
  for(let i=hits.length-1;i>=0;i--){
   const a=hits[i];
   if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h){
-   if(coopIsGuest()&&state.screen==='play'&&!state.paused&&a.id!=='coop-leave'){
+   if(coopIsGuest()&&state.screen==='play'&&!state.paused&&!coopGuestPaused&&a.id!=='pause'){
     coopSession.input({type:'tap',id:a.id,round:coopRound});
    }else a.fn();
    return true;
@@ -5227,6 +5236,7 @@ window.HHC={stageCount:STAGES,cityCount:CITY_COUNT,state,rosters,pool,views,getO
  },setTimeScale(n){if(Number.isFinite(n))state.timeScale=clamp(n,0,30);return state.timeScale;},addCoins(n){if(Number.isFinite(n)){state.save.coins=int(state.save.coins+n,1e9);store();}return state.save.coins;},finishShift}};
 let coopSession=null,coopBadge=null,coopLobbyOverlay=null,localCoopPlayer=0,coopRound=0;
 let coopMessage='協力プレイを読み込み中…';
+let coopGuestPaused=false,coopHomeDialog=null,coopGoingHome=false,coopBackgroundTimer,closeCoopLineup;
 const coopIsGuest=()=>coopSession?.role==='guest';
 function coopConfig(cfg){
  if(cfg.endless)return {...cfg,coopChallenge:true};
@@ -5300,7 +5310,7 @@ function editCoopLineup(slot,id){
 }
 function openCoopLineupEditor(){
  if(coopSession?.role!=='host'||state.screen!=='coopSelect')return;
- HHCLobby.lineupDialog(coopLineupEditorData,editCoopLineup);
+ closeCoopLineup=HHCLobby.lineupDialog(coopLineupEditorData,editCoopLineup);
 }
 function showCoopSelection(){
  refreshCoopSave(true);
@@ -5314,6 +5324,7 @@ function coopSelect(){
  txt('協力ロビー',48,54,34,palette.ink,900);
  const guest=coopIsGuest(),paired=coopSession?.net.status==='connected',room=!!coopSession;
  txt(paired?'オーナー 1P ＋ 2P':'オーナー 1人',273,54,22,palette.quiet,850);
+ button('coop-home','ホームへ戻る',718,31,194,66,()=>requestCoopHome());
  button('coop-manual','説明書',924,31,132,66,()=>openManual(),'purple',22);
  button('coop-leave','部屋に戻る',1068,31,163,66,returnToCoopLobby,'light',21);
  districts.forEach(({name},i)=>{
@@ -5401,8 +5412,9 @@ function applyCoop(view){
  if(!view.meta||view.meta.screen==='coopLobby')return;
  const {meta,progress,...shift}=structuredClone(view);
  const localManual=state.screen==='manual'&&state.manual.back===meta.screen&&
-  (meta.screen==='coopSelect'||meta.paused);
+  coopRound===meta.round&&(meta.screen==='coopSelect'||meta.paused||coopGuestPaused);
  const newScreen=state.screen!==meta.screen||coopRound!==meta.round;
+ if(newScreen&&!localManual)coopGuestPaused=false;
  // The host owns unlocks, lineup and shift configuration. Guest audio is local.
  const sound=state.save.sound;
  state.save=load({...progress,sound});
@@ -5418,7 +5430,7 @@ function applyCoop(view){
 function dispatchCoop(player,intent){
  const s=state.shift;
  if(state.screen!=='play'||state.paused||!s?.coopPlayers[player]||intent?.type!=='tap'||
-  intent.round!==coopRound||typeof intent.id!=='string'||['coop-leave','pause','pause-manual'].includes(intent.id))return;
+  intent.round!==coopRound||typeof intent.id!=='string'||['coop-leave','pause','pause-home','pause-manual','resume'].includes(intent.id))return;
  withPlayer(s,player,()=>{
   draw();
   hits.findLast(a=>a.id===intent.id)?.fn();
@@ -5429,19 +5441,70 @@ function stopCoopConnection(){
  const session=coopSession;
  coopSession=null;
  session?.stop();
- session?.net.close();
+ return session?.net;
+}
+function releaseCoopRoom(){
+ const net=stopCoopConnection()??coopLobbyOverlay?.net;
+ coopLobbyOverlay?.close();coopLobbyOverlay=null;
+ closeCoopLineup?.();closeCoopLineup=null;
+ return net;
+}
+function stopCoopMatch(){
+ state.shift=null;state.guide=null;state.manual=null;state.result=null;coopGuestPaused=false;
+ if(audio&&audio.state!=='closed')audio.close().catch(()=>{});
+ audio=null;gesture=false;
+ screen('coopLobby');
 }
 function returnToCoopLobby(){
- stopCoopConnection();
+ coopHomeDialog?.();
+ releaseCoopRoom()?.close();
+ stopCoopMatch();
  refreshCoopSave();
- state.shift=null;state.guide=null;screen('coopLobby');coopMessage='';
+ localCoopPlayer=0;coopMessage='';
  openCoopLobby(false);
+}
+function coopHomeURL(){
+ const path=location.pathname;
+ return new URL(/\/coop(?:\/|$)/.test(path)?path.replace(/\/coop(?:\/.*)?$/,'/'):'./',location.href);
+}
+async function goCoopHome(){
+ if(coopGoingHome)return;
+ coopGoingHome=true;
+ clearInterval(coopBackgroundTimer);
+ cancelAnimationFrame(frameId);
+ const net=releaseCoopRoom();
+ stopCoopMatch();
+ await net?.close('home');
+ location.replace(coopHomeURL());
+}
+function requestCoopHome(inPlay=false){
+ if(coopGoingHome||coopHomeDialog)return;
+ const net=coopSession?.net??coopLobbyOverlay?.net;
+ if(!inPlay&&!['waiting','connected','reconnecting'].includes(net?.status)){void goCoopHome();return;}
+ const message=inPlay?'進行中の協力営業を終了してホームに戻りますか？':
+  'ホームに戻ると部屋を退出し、協力プレイを終了します。よろしいですか？';
+ coopHomeDialog=HHCLobby.homeDialog(message,[
+  ['キャンセル',()=>{}],['ホームに戻る',goCoopHome,'pri']
+ ],()=>{coopHomeDialog=null;});
+}
+function showCoopDeparture(why){
+ coopHomeDialog?.();
+ releaseCoopRoom()?.close(null);
+ stopCoopMatch();
+ const message=why==='home'?'相手がホームに戻ったため協力プレイを終了しました。':
+  '相手との通信が切れたため協力プレイを終了しました。';
+ coopHomeDialog=HHCLobby.homeDialog(message,[
+  ['ホームへ戻る',goCoopHome],['ロビーへ戻る',returnToCoopLobby,'pri']
+ ],()=>{coopHomeDialog=null;},returnToCoopLobby);
 }
 function showCoopBadge(net){
  if(!coopBadge)coopBadge=HHCLobby.badge(net);
 }
 function connectCoop(net,role){
- stopCoopConnection();
+ stopCoopConnection()?.close();
+ net.on('peer-left',({why})=>{
+  if(coopSession?.net===net&&why!=='bye')showCoopDeparture(why);
+ });
  localCoopPlayer=role==='guest'?1:0;
  const session=new HHCCoop.Session({net,game:{
   serialize:serializeCoop,dispatch:dispatchCoop,apply:applyCoop,
@@ -5465,9 +5528,9 @@ function connectCoop(net,role){
     return;
    }
    applyCoop(snapshot);
-   stopCoopConnection();
+   stopCoopConnection()?.close(null);
    refreshCoopSave();
-   state.paused=false;last=null;
+   state.paused=false;coopGuestPaused=false;last=null;
    if(state.shift){
     removeCoopPlayer(0);
     notify(state.shift,'通信が切れました。ひとりで続けます');
@@ -5488,7 +5551,7 @@ function connectCoop(net,role){
   coopLobbyOverlay?.showLineup({cap,lineup:ids.map(coopLineupEntry)});
  });
  net.on('status',status=>{
-  if(status==='closed'&&coopSession===session&&state.screen==='coopLobby')stopCoopConnection();
+  if(status==='closed'&&coopSession===session&&state.screen==='coopLobby')stopCoopConnection()?.close(null);
  });
 }
 function openCoopLobby(useRoomLink){
@@ -5498,7 +5561,8 @@ function openCoopLobby(useRoomLink){
   lineupData:coopLineupEditorData,editLineup:editCoopLineup,
   onHostStart(net){showCoopBadge(net);showCoopSelection();},
   onGuestStart(){showCoopBadge(coopSession.net);coopMessage='お店を準備しています…';},
-  onSolo(){stopCoopConnection();localCoopPlayer=0;showCoopSelection();},
+  onSolo(){stopCoopConnection()?.close();localCoopPlayer=0;showCoopSelection();},
+  onHome:()=>requestCoopHome(),
   onManual(){coopLobbyOverlay.hide();openManual();}
  });
 }
@@ -5516,14 +5580,15 @@ async function bootCoop(){
  openCoopLobby(true);
  // Hidden tabs stop receiving animation frames. Keep authority and snapshots ticking.
  let backgroundAt=performance.now();
- setInterval(()=>{
+ coopBackgroundTimer=setInterval(()=>{
   const now=performance.now(),dt=clamp((now-backgroundAt)/1000,0,1);
   backgroundAt=now;
   if(document.hidden)advanceFrame(dt);
  },83);
- addEventListener('pagehide',stopCoopConnection);
+ addEventListener('pagehide',()=>releaseCoopRoom()?.close('disconnect'));
+ addEventListener('pageshow',event=>{if(event.persisted)returnToCoopLobby();});
 }
 if(coopMode)bootCoop().catch(()=>{coopMessage='協力プレイを読み込めませんでした。再読み込みしてください。';});
-requestAnimationFrame(frame);
+frameId=requestAnimationFrame(frame);
 </script>
 </html>

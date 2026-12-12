@@ -10,7 +10,7 @@
  *   status values: idle, connecting, waiting (host: room open, no guest), connected, reconnecting, closed
  * Wire protocol (JSON objects, field k = kind):
  *   hello{v,sid,name} guest->host   welcome{v,role:1} host->guest   full{} host->guest (room busy)
- *   ping{t} / pong{t}   heartbeat + RTT        bye{} graceful leave
+ *   ping{t} / pong{t}   heartbeat + RTT        bye{reason?} graceful leave, bye-ack{} acknowledges Home
  *   anything else is application traffic delivered through 'msg' (see coop.js: in, snap)
  */
 (function (root) {
@@ -169,15 +169,18 @@
     async createRoom() {
       this.role = 'host'; this._closing = false; this.setStatus('connecting');
       const Peer = await this.peerClass();
+      if (this._closing) throw new Error('closed');
       for (let attempt = 0; attempt < 10; attempt++) {
         const code = String(rnd(10000)).padStart(4, '0');
         try { await this._hostRegister(Peer, code); this.code = code; break; }
         catch (e) {
+          if (this._closing) throw e;
           if (e && e.type === 'unavailable-id') { this.log('code taken', code); continue; }
           this.setStatus('closed'); this.emit('error', { code: 'broker', message: '部屋サーバーに接続できません', cause: e }); throw e;
         }
       }
       if (!this.code) { this.setStatus('closed'); const e = new Error('部屋コードを確保できません'); this.emit('error', { code: 'no-code', message: e.message }); throw e; }
+      if (this._closing) throw new Error('closed');
       this.setStatus('waiting');
       this._startHeartbeat();
       return this.code;
@@ -186,17 +189,25 @@
       return new Promise((resolve, reject) => {
         const peer = new Peer(this.o.roomPrefix + code, this.peerOpts());
         let done = false;
-        const to = setTimeout(() => { if (!done) { done = true; try { peer.destroy(); } catch (e) {} reject(Object.assign(new Error('broker timeout'), { type: 'timeout' })); } }, this.o.joinTimeoutMs);
+        const finish = () => { done = true; clearTimeout(to); this._cancelOpen = null; };
+        const fail = e => {
+          if (done) return;
+          finish();
+          try { peer.destroy(); } catch (x) {}
+          reject(e);
+        };
+        const to = setTimeout(() => fail(Object.assign(new Error('broker timeout'), { type: 'timeout' })), this.o.joinTimeoutMs);
+        this._cancelOpen = () => fail(new Error('closed'));
         peer.on('open', () => {
-          if (done) return; done = true; clearTimeout(to);
-          if (this._closing) { peer.destroy(); reject(new Error('closed')); return; }
+          if (done) return;
+          finish();
           this.peer = peer;
           peer.on('connection', c => this._hostAccept(c));
           peer.on('disconnected', () => { if (!this._closing && !peer.destroyed) { this.log('broker lost, reconnecting'); try { peer.reconnect(); } catch (e) {} } });
           peer.on('error', e => { this.log('peer error', e && e.type); if (this.status !== 'closed') this.emit('error', { code: e.type || 'peer', message: String(e && e.message || e) }); });
           resolve();
         });
-        peer.on('error', e => { if (done) return; done = true; clearTimeout(to); try { peer.destroy(); } catch (x) {} reject(e); });
+        peer.on('error', fail);
       });
     }
     _hostAccept(conn) {
@@ -233,8 +244,10 @@
       if (!/^\d{4}$/.test(code)) { const e = { code: 'bad-code', message: '4けたの数字を入力してね' }; this.emit('error', e); throw Object.assign(new Error(e.message), e); }
       this.role = 'guest'; this.code = code; this._closing = false; this.setStatus('connecting');
       const Peer = await this.peerClass();
+      if (this._closing) throw new Error('closed');
       try { await this._guestDial(Peer); }
       catch (e) {
+        if (this._closing) throw e;
         this.log('join failed', e && e.type, e && e.message);
         this.setStatus('closed');
         const err = e && e.type === 'peer-unavailable' ? { code: 'no-room', message: 'その部屋は見つかりません' }
@@ -243,26 +256,32 @@
           : { code: e && e.type || 'connect', message: '接続できませんでした' };
         this.emit('error', err); this._teardown(); throw Object.assign(new Error(err.message), err);
       }
-      this._startHeartbeat();
+      if (!this._closing) this._startHeartbeat();
       return this.code;
     }
     _guestDial(Peer) {
       return new Promise((resolve, reject) => {
         const peer = new Peer(undefined, this.peerOpts());
         let done = false;
-        const fail = e => { if (done) return; done = true; clearTimeout(to); try { peer.destroy(); } catch (x) {} reject(e); };
+        const finish = () => { done = true; clearTimeout(to); this._cancelOpen = null; };
+        const fail = e => {
+          if (done) return;
+          finish();
+          try { peer.destroy(); } catch (x) {}
+          reject(e);
+        };
         const to = setTimeout(() => fail(Object.assign(new Error('timeout'), { type: 'timeout' })), this.o.joinTimeoutMs);
-        peer.on('error', e => fail(e));
+        this._cancelOpen = () => fail(new Error('closed'));
+        peer.on('error', fail);
         peer.on('open', () => {
-          if (this._closing) return fail(new Error('closed'));
+          if (done) return;
           const conn = peer.connect(this.o.roomPrefix + this.code, { reliable: true, serialization: 'binary' });
           conn.on('open', () => conn.send({ k: 'hello', v: VERSION, sid: this.sid, name: this.o.name }));
           conn.on('data', d => {
             if (!d || typeof d !== 'object') return;
             if (d.k === 'welcome') {
               if (done) return;
-              if (this._closing) return fail(new Error('closed'));
-              done = true; clearTimeout(to);
+              finish();
               const reconnect = !!this.peerSid; this.peer = peer; this.conn = conn; this.peerSid = d.sid; this.lastRx = now(); this._graceStart = 0;
               peer.on('error', e => this.log('peer error', e && e.type));
               this.setStatus('connected'); this.emit(reconnect ? 'peer-back' : 'open', {});
@@ -281,8 +300,22 @@
       try {
         while (!this._closing && this.status === 'reconnecting') {
           if (now() - this._graceStart > this.o.graceMs) break;
-          try { if (this.peer) { try { this.peer.destroy(); } catch (e) {} this.peer = null; } await this._guestDial(await this.peerClass()); this._redialing = false; return; }
-          catch (e) { this.log('redial failed', e && e.type); if (e && (e.type === 'busy' || e.type === 'version')) break; await new Promise(r => setTimeout(r, 1500)); }
+          try {
+            if (this.peer) { try { this.peer.destroy(); } catch (e) {} this.peer = null; }
+            const Peer = await this.peerClass();
+            if (this._closing) return;
+            await this._guestDial(Peer);
+            return;
+          }
+          catch (e) {
+            if (this._closing) return;
+            this.log('redial failed', e && e.type);
+            if (e && (e.type === 'busy' || e.type === 'version')) break;
+            await new Promise(resolve => {
+              const retry = setTimeout(() => this._cancelRetry(), 1500);
+              this._cancelRetry = () => { clearTimeout(retry); this._cancelRetry = null; resolve(); };
+            });
+          }
         }
       } finally { this._redialing = false; }
       if (!this._closing && this.status === 'reconnecting') this._gone('timeout');
@@ -290,11 +323,16 @@
 
     // -------------------------------------------------------- common plumbing
     _rx(d) {
+      if (d.k === 'bye-ack') { this._ackHome?.(); return; }
+      if (this._closing) return;
       this.lastRx = now(); this.recv++;
       switch (d.k) {
         case 'ping': this._raw({ k: 'pong', t: d.t }); break;
         case 'pong': { const rtt = now() - d.t; this.latency = this.latency == null ? rtt : this.latency * .7 + rtt * .3; this.emit('latency', Math.round(this.latency)); break; }
-        case 'bye': this._gone('bye'); break;
+        case 'bye':
+          if (d.reason === 'home') this._raw({ k: 'bye-ack' });
+          this._gone(d.reason === 'home' || d.reason === 'disconnect' ? d.reason : 'bye');
+          break;
         case 'away': this.awayUntil = now() + 60000; this.emit('peer-away', true); break;   // peer tab hidden (timers throttled): allow a longer silence
         case 'back': this.awayUntil = 0; this.emit('peer-away', false); break;
         default: this.emit('msg', d);
@@ -323,19 +361,29 @@
       if (this.status === 'closed' || this._goneDone) return; this._goneDone = true;
       this.log('peer left', why);
       this.emit('peer-left', { why });
+      if (this._closing) return;
       if (this.role === 'host') { this.peerSid = null; this.conn = null; this._goneDone = false; this.setStatus('waiting'); }   // room stays open for a new guest
       else {
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this._visibility);
         this.setStatus('closed'); this._teardown();
       }
     }
-    /** Leave the room cleanly. */
-    close() {
+    /** Wait briefly for delivery before destroying the data channel. */
+    close(reason = 'bye') {
+      if (this._closing) return this._closed;
       this._closing = true;
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this._visibility);
-      try { this._raw({ k: 'bye' }); } catch (e) {}
-      setTimeout(() => this._teardown(), 60);
+      clearInterval(this._timers.hb);
+      this._cancelOpen?.();
+      this._cancelRetry?.();
+      const sent = reason && this._raw({ k: 'bye', reason });
+      this._closed = sent ? new Promise(resolve => {
+        const finish = () => { clearTimeout(timeout); this._ackHome = null; resolve(); };
+        const timeout = setTimeout(finish, reason === 'home' ? 750 : 120);
+        if (reason === 'home') this._ackHome = finish;
+      }).then(() => this._teardown()) : Promise.resolve(this._teardown());
       this.setStatus('closed');
+      return this._closed;
     }
     _teardown() {
       clearInterval(this._timers.hb);

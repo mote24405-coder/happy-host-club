@@ -6,7 +6,7 @@
  *     onConnected(net, role) {},            // both sides, once linked -> create HHCCoop.Session here
  *     onHostStart(net) {},                  // host pressed 「はじめる」 -> call session.startGame(cfg) and start the stage
  *     onGuestStart(cfg) {},                 // guest received 'start' (lobby closes itself)
- *     onSolo() {},  onCancel() {},          // 「ひとりで遊ぶ」 / 戻る
+ *     onSolo() {}, onHome() {},              // 「ひとりで遊ぶ」 / 「ホームへ戻る」
  *   })  -> { close(), net }
  *   HHCLobby.badge(net)                     // tiny always-on status chip: ping + connection state (returns {el, destroy})
  *   HHCLobby.roomFromURL()                  // '1234' from ?room=1234 (share link) or null
@@ -27,14 +27,23 @@
 .hhc-lobby button.big{flex:1;min-height:92px;font-size:22px}
 .hhc-lobby button[disabled]{opacity:.45}
 .hhc-lobby .code{font-size:64px;font-weight:900;letter-spacing:.18em;text-align:center;color:#4b2d43;background:#fff;border:3px dashed #e97699;border-radius:18px;padding:2px 16px;font-variant-numeric:tabular-nums}
+.hhc-lobby .panel:has(.room-code, .join-code, .who){gap:6px;padding-block:10px}
+.hhc-lobby :is(.room-code,.join-code){font-size:46px;line-height:1.1}
 .hhc-lobby .keys{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .hhc-lobby .keys button{min-width:0;min-height:48px;font-size:22px}
 .hhc-lobby .msg{min-height:20px;font-size:14px;text-align:center;font-weight:700}
+.hhc-lobby .msg:empty{display:none}
 .hhc-lobby .msg.err{color:#d2455f}.hhc-lobby .msg.ok{color:#2f9a7b}
 .hhc-lobby .who{display:flex;gap:10px;justify-content:center;font-weight:800}
 .hhc-lobby .chip{padding:6px 12px;border-radius:999px;background:#fff;border:2px solid #e3c19a;font-size:15px}
 .hhc-lobby .p1{border-color:#e9b746}.hhc-lobby .p2{border-color:#53b99b}
 .hhc-lobby .panel{overflow:auto}
+.hhc-lobby button.home,.hhc-home-dialog button{background:#fff7eb;border-color:#e0bb96}
+dialog.hhc-home-dialog{position:fixed;inset:0;margin:auto;width:min(365px,92vw);padding:24px;border:2px solid #d5a3b9;border-radius:15px;background:#fff3e8;box-shadow:0 4px #60433622}
+.hhc-home-dialog::backdrop{background:#2a193783}
+.hhc-home-dialog p{font-size:18px;font-weight:900;line-height:1.55;color:#4b2d43;margin:0 0 18px}
+.hhc-home-dialog button{min-height:44px;min-width:0;padding:6px 12px;font-size:15px;border-radius:10px;box-shadow:0 2px #60433622}
+.hhc-home-dialog button.pri{background:#eb7799;border-color:#be5277}
 .hhc-lineup{display:grid;gap:8px}
 .hhc-lineup h2{margin:0;color:#4b2d43;font-size:17px}
 .hhc-lineup .lineup-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -156,6 +165,26 @@
     return close;
   }
 
+  function homeDialog(message, actions, onClose, onCancel) {
+    css();
+    const dialog = el('dialog', 'hhc-lobby hhc-home-dialog');
+    const prompt = el('p', '', message);
+    prompt.id = 'hhc-home-message';
+    dialog.setAttribute('aria-labelledby', prompt.id);
+    const row = el('div', 'row');
+    const close = () => { dialog.close(); dialog.remove(); onClose(); };
+    for (const [label, action, style] of actions) {
+      const button = el('button', style, label);
+      button.addEventListener('click', () => { close(); action(); });
+      row.appendChild(button);
+    }
+    dialog.addEventListener('cancel', event => { event.preventDefault(); close(); onCancel?.(); });
+    dialog.append(prompt, row);
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    return close;
+  }
+
   function open(o = {}) {
     css();
     const root_ = el('div', 'hhc-lobby'), panel = el('div', 'panel'); root_.appendChild(panel); (o.mount || document.body).appendChild(root_);
@@ -174,6 +203,7 @@
         } } : {});
     }
     const btn = (label, cls, fn) => { const b = el('button', cls, label); b.addEventListener('click', fn); return b; };
+    const home = () => btn('ホームへ戻る', 'home', o.onHome);
     const fresh = () => {
       if (net) { try { net.close(); } catch (e) {} }
       const N = root.HHCNet;
@@ -197,18 +227,21 @@
       msgEl = el('div', 'msg'); panel.appendChild(msgEl);
       const actions = [btn('ひとりで遊ぶ', '', () => { done(); o.onSolo && o.onSolo(); })];
       if (o.onManual) actions.push(btn('説明書', '', o.onManual));
+      if (o.onHome) actions.unshift(home());
       panel.appendChild(el('div', 'row')).append(...actions);
     }
     async function hostRoom() {
       clear(); const room = fresh(); panel.appendChild(el('h1', '', '部屋をつくっています…'));
       msgEl = el('div', 'msg'); panel.appendChild(msgEl);
-      const cancel = btn('やめる', '', menu); panel.appendChild(el('div', 'row')).appendChild(cancel);
+      const row = el('div', 'row');
+      if (o.onHome) row.append(home());
+      panel.appendChild(row).appendChild(btn('やめる', '', menu));
       room.on('open', () => { if (room === net) connected('host'); });
       try {
         const code = await room.createRoom();
         if (room !== net || closed || room.status === 'connected') return;
         clear(); panel.appendChild(el('h1', '', 'この番号を相手に伝えてね'));
-        panel.appendChild(el('div', 'code', code));
+        panel.appendChild(el('div', 'code room-code', code));
         panel.appendChild(el('p', '', '相手が入るのを待っています…'));
         showLineup('host');
         msgEl = el('div', 'msg'); panel.appendChild(msgEl);
@@ -217,13 +250,14 @@
         link.searchParams.set('room', code);
         row.append(btn('リンクをコピー', '', async () => { try { if (navigator.share) await navigator.share({ title: 'ハッピーホストクラブ', text: '一緒に遊ぼう！部屋コード ' + code, url: link.href }); else { await navigator.clipboard.writeText(link.href); setMsg('コピーしました', 'ok'); } } catch (e) { setMsg(link.href); } }),
           btn('やめる', '', menu));
+        if (o.onHome) row.prepend(home());
         panel.appendChild(row);
       } catch (e) { if (room !== net || closed) return; clear(); panel.appendChild(el('h1', '', '部屋をつくれませんでした')); msgEl = el('div', 'msg err', (e && e.message) || ''); panel.appendChild(msgEl); panel.appendChild(el('div', 'row')).appendChild(btn('もどる', '', menu)); }
     }
     function joinScreen(pre) {
       clear(); panel.appendChild(el('h1', '', '部屋コードを入力'));
       let val = typeof pre === 'string' ? pre : '';
-      const disp = el('div', 'code'); const render = () => { disp.textContent = (val + '····').slice(0, 4).split('').join(' '); go.disabled = val.length !== 4; };
+      const disp = el('div', 'code join-code'); const render = () => { disp.textContent = (val + '····').slice(0, 4).split('').join(' '); go.disabled = val.length !== 4; };
       panel.appendChild(disp);
       const keys = el('div', 'keys');
       const add = d => () => { if (val.length < 4) { val += d; render(); } };
@@ -237,6 +271,7 @@
         try { await room.joinRoom(val); } catch (e) { if (room === net) render(); }
       });
       row.append(btn('⌫', '', () => { val = val.slice(0, -1); render(); }), go, btn('もどる', '', menu));
+      if (o.onHome) row.prepend(home());
       panel.appendChild(row); render();
       if (val.length === 4) go.click();
     }
@@ -250,13 +285,15 @@
       msgEl = el('div', 'msg'); panel.appendChild(msgEl);
       showLineup(role);
       o.onConnected && o.onConnected(net, role);
+      const row = el('div', 'row');
+      if (o.onHome) row.append(home());
       if (role === 'host') {
-        const row = el('div', 'row'); row.append(btn('はじめる', 'pri', () => { done(); o.onHostStart && o.onHostStart(net); }), btn('やめる', '', menu));
+        row.append(btn('はじめる', 'pri', () => { done(); o.onHostStart && o.onHostStart(net); }), btn('やめる', '', menu));
         panel.appendChild(row);
       } else {
         panel.appendChild(el('p', '', 'ホストが始めるのを待っています…'));
         net.on('msg', d => { if (d.k === 'start' && !closed) { done(); o.onGuestStart && o.onGuestStart(d.cfg); } });
-        panel.appendChild(el('div', 'row')).appendChild(btn('やめる', '', menu));
+        panel.appendChild(row).appendChild(btn('やめる', '', menu));
       }
       net.on('peer-left', () => {
         if (closed) return;
@@ -288,5 +325,5 @@
     return { el: b, destroy() { net.off('status', upd); net.off('latency', upd); b.remove(); } };
   }
 
-  root.HHCLobby = { open, badge, roomFromURL, lineupDialog };
+  root.HHCLobby = { open, badge, roomFromURL, lineupDialog, homeDialog };
 })(window);
