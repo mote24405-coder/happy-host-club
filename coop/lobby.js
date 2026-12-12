@@ -34,6 +34,21 @@
 .hhc-lobby .who{display:flex;gap:10px;justify-content:center;font-weight:800}
 .hhc-lobby .chip{padding:6px 12px;border-radius:999px;background:#fff;border:2px solid #e3c19a;font-size:15px}
 .hhc-lobby .p1{border-color:#e9b746}.hhc-lobby .p2{border-color:#53b99b}
+.hhc-lobby .panel{overflow:auto}
+.hhc-lineup{display:grid;gap:8px}
+.hhc-lineup h2{margin:0;color:#4b2d43;font-size:17px}
+.hhc-lineup .lineup-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hhc-lineup .lineup-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.hhc-lineup .lineup-card{background:#f5eaf8;border:1px solid #d9bbdf;border-radius:12px;text-align:center;padding:3px 2px 5px}
+.hhc-lineup .lineup-card img{display:block;width:42px;height:42px;margin:auto}
+.hhc-lineup .lineup-name,.hhc-lineup .lineup-role{display:block;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.hhc-lineup .lineup-role{font-size:12px;color:#78586d}
+.hhc-lineup button{min-height:36px;min-width:0;padding:4px 10px;font-size:14px;border-radius:10px}
+.hhc-lineup .lineup-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hhc-lineup label{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:700}
+.hhc-lineup select{font:inherit;color:inherit;max-width:215px;min-height:36px;background:white;border:1px solid #c698bd;border-radius:8px;padding:3px 6px}
+.hhc-lineup .lineup-status{text-align:left}
+.hhc-lineup-dialog .panel{width:min(780px,96vw)}
 .hhc-badge{position:fixed;right:6px;bottom:6px;z-index:9998;font:700 11px/1 system-ui,sans-serif;padding:4px 8px;border-radius:999px;background:rgba(33,23,45,.72);color:#fff;pointer-events:none}
 .hhc-badge i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#888}
 .hhc-badge.good i{background:#53e0a8}.hhc-badge.mid i{background:#f4ce58}.hhc-badge.bad i{background:#ed7a7c}
@@ -42,12 +57,122 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const roomFromURL = () => { const m = /[?&]room=(\d{4})(?:&|$)/.exec(location.search); return m ? m[1] : null; };
 
+  function lineupPanel(mount, { read, edit, close, openEditor }) {
+    const section = el('section', 'hhc-lineup');
+    section.setAttribute('aria-label', 'ホスト編成');
+    mount.appendChild(section);
+    let data, selected = 1;
+    const makeButton = (label, action, cls = '') => {
+      const button = el('button', cls, label);
+      button.addEventListener('click', action);
+      return button;
+    };
+    function render() {
+      section.replaceChildren();
+      const bar = el('div', 'lineup-bar');
+      bar.appendChild(el('h2', '', data ? '出勤ホスト ' + data.lineup.length + '/' + data.cap : '出勤ホストを受信中…'));
+      if (close) bar.firstChild.textContent = 'ホスト編成　' + bar.firstChild.textContent;
+      if (close || openEditor) bar.appendChild(makeButton(close ? 'とじる' : 'ホスト編成', close || openEditor, 'pri'));
+      section.appendChild(bar);
+      if (data) {
+        const cards = el('div', 'lineup-cards');
+        for (const host of data.lineup) {
+          const card = el('div', 'lineup-card');
+          card.dataset.hid = host.id;
+          const portrait = el('img');
+          portrait.src = host.portrait;
+          portrait.alt = '';
+          card.append(portrait, el('strong', 'lineup-name', host.name),
+            el('span', 'lineup-role', host.role + (host.fixed ? '・固定' : '')));
+          cards.appendChild(card);
+        }
+        section.appendChild(cards);
+      }
+      if (!edit && !openEditor) section.appendChild(el('p', 'lineup-status', '編成はホスト（1P）が決定します'));
+      if (!edit || !data) return;
+      const { lineup, owned, cap } = data;
+      const form = el('div', 'lineup-form');
+      const slot = el('select');
+      const count = Math.min(lineup.length + 1, cap);
+      for (let i = 1; i < count; i++)
+        slot.appendChild(new Option(i + 1 + '枠目 ' + (lineup[i]?.name ?? '空き'), i));
+      selected = Math.min(selected, count - 1);
+      slot.value = selected;
+      const picker = el('select');
+      picker.appendChild(new Option('在籍ホストを選ぶ', ''));
+      for (const host of owned) picker.appendChild(new Option(host.name + '　' + host.role, host.id));
+      const status = el('p', 'lineup-status', '出勤順を変更するか、在籍ホストと入れ替えます。');
+      status.setAttribute('role', 'status');
+      function change(index, id) {
+        if (!edit(index, id)) {
+          status.textContent = '編成を保存できませんでした。';
+          return;
+        }
+        selected = index;
+        data = read();
+        render();
+        section.querySelector('select')?.focus();
+        section.querySelector('[role="status"]').textContent = '編成を保存しました。';
+      }
+      const swap = makeButton('', () => change(selected, picker.value), 'mint lineup-apply');
+      const left = makeButton('前へ', () => change(selected - 1, lineup[selected].id));
+      const right = makeButton('後ろへ', () => change(selected + 1, lineup[selected].id));
+      const remove = makeButton('外す', () => change(selected, null));
+      function update() {
+        swap.textContent = lineup[selected] ? '入れ替える' : '追加する';
+        swap.disabled = !picker.value || picker.value === lineup[selected]?.id ||
+          (!lineup[selected] && lineup.some(host => host.id === picker.value));
+        left.disabled = selected <= 1 || selected >= lineup.length;
+        right.disabled = selected >= lineup.length - 1;
+        remove.disabled = lineup.length <= 2 || selected >= lineup.length;
+      }
+      slot.addEventListener('change', () => { selected = Number(slot.value); update(); });
+      picker.addEventListener('change', update);
+      const slotLabel = el('label', '', '出演枠');
+      const pickerLabel = el('label', '', '交代・追加');
+      slotLabel.appendChild(slot);
+      pickerLabel.appendChild(picker);
+      form.append(slotLabel, pickerLabel, swap, left, right, remove);
+      section.append(form, status);
+      update();
+    }
+    data = read?.();
+    render();
+    return next => { data = next; render(); };
+  }
+
+  function lineupDialog(read, edit) {
+    css();
+    const overlay = el('div', 'hhc-lobby hhc-lineup-dialog');
+    const panel = el('div', 'panel');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', 'ホスト編成');
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+    const close = () => overlay.remove();
+    lineupPanel(panel, { read, edit, close });
+    panel.querySelector('select').focus();
+    return close;
+  }
+
   function open(o = {}) {
     css();
     const root_ = el('div', 'hhc-lobby'), panel = el('div', 'panel'); root_.appendChild(panel); (o.mount || document.body).appendChild(root_);
-    let net = null, closed = false;
-    const done = () => { closed = true; root_.remove(); };
-    const clear = () => { panel.textContent = ''; };
+    let net = null, closed = false, closeLineup;
+    const done = () => { closed = true; closeLineup?.(); root_.remove(); };
+    let updateLineup;
+    const clear = () => { panel.textContent = ''; updateLineup = null; };
+    function showLineup(role) {
+      if (o.lineupData) updateLineup = lineupPanel(panel, role === 'host' ?
+        { read: o.lineupData, openEditor: () => {
+          closeLineup = lineupDialog(o.lineupData, (slot, id) => {
+            if (!o.editLineup(slot, id)) return false;
+            updateLineup?.(o.lineupData());
+            return true;
+          });
+        } } : {});
+    }
     const btn = (label, cls, fn) => { const b = el('button', cls, label); b.addEventListener('click', fn); return b; };
     const fresh = () => {
       if (net) { try { net.close(); } catch (e) {} }
@@ -61,6 +186,7 @@
     let msgEl = null; const setMsg = (t, cls) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg ' + (cls || ''); } };
 
     function menu() {
+      closeLineup?.();
       net?.close(); net = null;
       clear(); panel.appendChild(el('h1', '', '2人プレイ（オンライン）'));
       panel.appendChild(el('p', '', '同じお店を2人のオーナーで一緒に回そう。部屋コード4けたでつながります。'));
@@ -84,6 +210,7 @@
         clear(); panel.appendChild(el('h1', '', 'この番号を相手に伝えてね'));
         panel.appendChild(el('div', 'code', code));
         panel.appendChild(el('p', '', '相手が入るのを待っています…'));
+        showLineup('host');
         msgEl = el('div', 'msg'); panel.appendChild(msgEl);
         const row = el('div', 'row');
         const link = new URL(location.href);
@@ -121,6 +248,7 @@
       panel.appendChild(who);
       const ping = el('p', '', '通信: '); const pv = el('b', ''); pv.setAttribute('data-ping', ''); pv.textContent = '…'; ping.appendChild(pv); panel.appendChild(ping);
       msgEl = el('div', 'msg'); panel.appendChild(msgEl);
+      showLineup(role);
       o.onConnected && o.onConnected(net, role);
       if (role === 'host') {
         const row = el('div', 'row'); row.append(btn('はじめる', 'pri', () => { done(); o.onHostStart && o.onHostStart(net); }), btn('やめる', '', menu));
@@ -137,7 +265,7 @@
     }
     const pre = o.room || (o.useRoomLink === false ? null : roomFromURL());
     if (pre) joinScreen(pre); else menu();
-    return { close: done, hide() { root_.style.display = 'none'; }, show() { root_.style.display = ''; }, get net() { return net; } };
+    return { close: done, showLineup(data) { if (!closed) updateLineup?.(data); }, hide() { root_.style.display = 'none'; }, show() { root_.style.display = ''; }, get net() { return net; } };
   }
 
   /** Always-on connection chip.  net.status + latency. */
@@ -160,5 +288,5 @@
     return { el: b, destroy() { net.off('status', upd); net.off('latency', upd); b.remove(); } };
   }
 
-  root.HHCLobby = { open, badge, roomFromURL };
+  root.HHCLobby = { open, badge, roomFromURL, lineupDialog };
 })(window);

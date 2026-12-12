@@ -701,7 +701,7 @@ function mergeCoopProgress(update=()=>{}){
    next.city=extend(next.city,normalized.city);
   }
   mergeCoopRecords(next,readSave(legacyCoopKey));
-  update(next);
+  if(update(next,normalized)===false)return false;
   const serialized=JSON.stringify(next);
   if(raw!==null&&!keepsSaveFields(previous,JSON.parse(serialized)))return false;
   const changed=JSON.stringify(previous)!==serialized;
@@ -3516,13 +3516,14 @@ function guideStage(cfg){
 function openGuide(s,pages,close,markSeen=false){
  state.guide={s,pages,index:0,close,markSeen};screen('guide');
 }
-function launchStage(cfg){
- if(bypassGuides){beginShift(cfg);return;}
+function launchStage(cfg,picked){
+ const begin=()=>beginShift(cfg,undefined,undefined,picked);
+ if(bypassGuides){begin();return;}
  const {s,pages}=guideStage(cfg);
  const unseen=pages.filter(({id})=>seenGuides()[id]!==true);
- if(!unseen.length){beginShift(cfg);return;}
+ if(!unseen.length){begin();return;}
  state.shift=null;
- openGuide(s,unseen,()=>beginShift(cfg),true);
+ openGuide(s,unseen,begin,true);
 }
 function advanceGuide(skip=false){
  const guide=state.guide;
@@ -5237,6 +5238,70 @@ function coopConfig(cfg){
   goal:cfg.goal+1};
 }
 const coopTargets=c=>'★2/3 満足度 '+(c.satisfaction-4)+' / '+c.satisfaction+'　売上 '+c.salesTarget.toLocaleString();
+const coopPortraits=new Map();
+function coopLineupEntry(id){
+ const host=poolById.get(id),type=types[host.type];
+ if(!coopPortraits.has(id)){
+  const image=document.createElement('canvas');
+  image.width=image.height=80;
+  const previous=g;
+  g=image.getContext('2d');
+  try{hostAvatar(40,40,host,{head:true});}finally{g=previous;}
+  coopPortraits.set(id,image.toDataURL());
+ }
+ return {id,name:host.name,role:type.icon+' '+type.name,portrait:coopPortraits.get(id),fixed:host.fixed};
+}
+function coopLineupData(){
+ const {city,stage}=state;
+ return {cap:stageCap(city,stage),lineup:stageLineup(city,stage).map(coopLineupEntry)};
+}
+function coopLineupEditorData(){
+ return {...coopLineupData(),owned:state.save.roster.owned.filter(id=>id!==FIXED_HOST&&poolById.has(id)).map(coopLineupEntry)};
+}
+function publishCoopLineup(){
+ if(coopSession?.role!=='host')return;
+ if(state.screen==='coopLobby'){
+  const {city,stage}=state;
+  coopSession.event('lineup',{city,stage,ids:stageLineup(city,stage)});
+ }
+ coopSession.pump();
+}
+function editCoopLineup(slot,id){
+ const role=state.screen==='coopLobby'?coopLobbyOverlay?.net?.role:coopSession?.role;
+ if(role!=='host'||!['coopLobby','coopSelect'].includes(state.screen))return false;
+ const {city,stage}=state,cap=stageCap(city,stage);
+ const saved=mergeCoopProgress((next,normalized)=>{
+  const active=stageLineup(city,stage,false,normalized);
+  if(!Number.isInteger(slot)||slot<1||slot>=cap||slot>active.length||
+    (id===null?(slot>=active.length||active.length<=LINEUP_MIN):
+     id===FIXED_HOST||!poolById.has(id)||!isOwnedIn(normalized,id)))return false;
+  const regional=editLineup(city,stage,false,normalized);
+  const lineup=[...active,...regional.slice(cap)];
+  if(id===null)lineup.splice(slot,1);
+  else{
+   const from=lineup.indexOf(id);
+   if(from>=0&&slot<lineup.length)[lineup[from],lineup[slot]]=[lineup[slot],id];
+   else if(from<0)lineup.splice(slot,slot<active.length?1:0,id);
+  }
+  const stored=next.roster?.lineups;
+  const lineups=Array.isArray(stored)?stored.slice():stored?{...stored}:[];
+  const raw=stored?.[city];
+  const remaining=lineup.slice();
+  // Keep unknown entries in place, including any extension objects in the row.
+  const row=Array.isArray(raw)?raw.map(value=>poolById.has(value)&&isOwnedIn(normalized,value)?remaining.shift():value):[];
+  for(let i=row.length-1;i>=0;i--)if(row[i]===undefined){
+   if(i===row.length-1)row.pop();else row[i]=null;
+  }
+  lineups[city]=row.concat(remaining);
+  next.roster={...normalized.roster,...next.roster,lineups};
+ });
+ if(saved)publishCoopLineup();
+ return saved;
+}
+function openCoopLineupEditor(){
+ if(coopSession?.role!=='host'||state.screen!=='coopSelect')return;
+ HHCLobby.lineupDialog(coopLineupEditorData,editCoopLineup);
+}
 function showCoopSelection(){
  refreshCoopSave(true);
  state.shift=null;
@@ -5247,7 +5312,7 @@ function coopSelect(){
  backdrop();
  card(32,15,1216,668,'#fff9f0','#d6b6a1',24);
  txt('協力ロビー',48,54,34,palette.ink,900);
- const guest=coopIsGuest(),paired=coopSession?.net.status==='connected';
+ const guest=coopIsGuest(),paired=coopSession?.net.status==='connected',room=!!coopSession;
  txt(paired?'オーナー 1P ＋ 2P':'オーナー 1人',273,54,22,palette.quiet,850);
  button('coop-manual','説明書',924,31,132,66,()=>openManual(),'purple',22);
  button('coop-leave','部屋に戻る',1068,31,163,66,returnToCoopLobby,'light',21);
@@ -5259,21 +5324,37 @@ function coopSelect(){
   if(!open)txt('未開放',x+111,192,18,palette.quiet,800,'center');
  });
  districts[state.city].stages.forEach((name,i)=>{
-  const x=48+i%5*238,y=212+Math.floor(i/5)*89;
+  const x=48+i%5*238,y=212+Math.floor(i/5)*(room?76:89),h=room?68:76;
   const open=stageOpen(state.city,i),stars=state.save.clear[state.city][i],selected=i===state.stage;
-  card(x,y,222,76,selected?'#ffd9e8':open?'#fff6e9':'#594354',selected?'#e97699':'#c6a6ac',14);
+  card(x,y,222,h,selected?'#ffd9e8':open?'#fff6e9':'#594354',selected?'#e97699':'#c6a6ac',14);
   const ink=open?palette.ink:'#f5e4e9';
   txt('第'+(i+1)+'夜',x+12,y+(i<LEGACY_STAGES?20:38),22,ink,900);
   txt(open?'★'.repeat(stars)+'☆'.repeat(3-stars):'未開放',x+210,y+(i<LEGACY_STAGES?20:38),18,open?'#754467':ink,850,'right');
   if(i<LEGACY_STAGES)txt(name,x+12,y+51,22,ink,850,'left',200);
-  if(!guest&&open)hit('coop-stage-'+i,x,y,222,76,()=>{state.stage=i;});
+  if(!guest&&open)hit('coop-stage-'+i,x,y,222,h,()=>{state.stage=i;});
  });
- const owned=pool.filter(h=>isOwned(h.hid)).length;
- const lineup=lineupHosts(state.city,state.stage,false).map(h=>h.name).join('・');
- txt('所持ホスト '+owned+'人　 コイン '+state.save.coins.toLocaleString(),49,600,23,palette.ink,850);
- txt('編成　'+lineup,49,639,19,palette.quiet,800,'left',750);
- if(guest)txt('ホストがステージを選んでいます',1229,628,23,palette.quiet,850,'right');
- else{
+ if(room){
+  const hosts=lineupHosts(state.city,state.stage),cap=stageCap(state.city,state.stage);
+  txt('所持ホスト '+pool.filter(h=>isOwned(h.hid)).length+'人　 コイン '+state.save.coins.toLocaleString(),
+   1229,550,20,palette.ink,850,'right');
+  txt('出勤ホスト '+hosts.length+'/'+cap,49,529,23,palette.ink,900);
+  if(guest)txt('編成はホスト（1P）が決定します',231,529,20,palette.quiet,800);
+  else button('coop-lineup','ホスト編成',231,511,153,38,openCoopLineupEditor,'purple',19);
+  hosts.forEach((host,i)=>{
+   const x=49+i*128,type=types[host.type];
+   card(x,558,120,95,'#f8ebf6','#d6b6ce',12);
+   hostAvatar(x+60,584,host,{head:true,scale:.68});
+   txt(host.name,x+60,617,17,palette.ink,900,'center',111);
+   txt(type.icon+' '+type.name,x+60,637,16,type.color,850,'center',111);
+  });
+ }else{
+  const owned=pool.filter(h=>isOwned(h.hid)).length;
+  const lineup=lineupHosts(state.city,state.stage,false).map(h=>h.name).join('・');
+  txt('所持ホスト '+owned+'人　 コイン '+state.save.coins.toLocaleString(),49,600,23,palette.ink,850);
+  txt('編成　'+lineup,49,639,19,palette.quiet,800,'left',750);
+ }
+ if(room&&guest)txt('ホストがステージを選んでいます',1229,625,22,palette.quiet,850,'right');
+ if(!guest){
   button('coop-endless','耐久営業',843,585,172,65,cityCleared(state.city)?
    ()=>startEndless(state.city):null,'light',22);
   button('coop-start','営業開始',1027,585,204,65,stageOpen(state.city,state.stage)?
@@ -5288,7 +5369,7 @@ function startCoopStage(city,stage,endless=false){
  state.shift=null;
  layoutName='U';
  coopRound++;
- launchStage(cfg);
+ launchStage(cfg,coopSession?lineupHosts(city,stage,endless):undefined);
  coopSession?.startGame({city,stage,round:coopRound});
  return true;
 }
@@ -5364,8 +5445,10 @@ function connectCoop(net,role){
  localCoopPlayer=role==='guest'?1:0;
  const session=new HHCCoop.Session({net,game:{
   serialize:serializeCoop,dispatch:dispatchCoop,apply:applyCoop,
+  onPeerBack(){if(coopSession===session)publishCoopLineup();},
   onPeerJoin(){
-   if(coopSession!==session||state.screen==='coopLobby')return;
+   if(coopSession!==session)return;
+   if(state.screen==='coopLobby'){publishCoopLineup();return;}
    if(state.shift)addCoopPlayer(state.shift,1);
    session.startGame({city:state.city,stage:state.stage,round:coopRound});
   },
@@ -5395,6 +5478,15 @@ function connectCoop(net,role){
   }
  }});
  coopSession=session.start();
+ if(role==='guest')session.on('event',({name,data})=>{
+  if(coopSession!==session||name!=='lineup'||state.screen!=='coopLobby'||!data)return;
+  const {city,stage,ids}=data;
+  if(!valid(city,CITY_COUNT)||!valid(stage,STAGES)||!Array.isArray(ids))return;
+  const cap=stageCap(city,stage);
+  if(ids.length<LINEUP_MIN||ids.length>cap||ids[0]!==FIXED_HOST||
+    new Set(ids).size!==ids.length||!ids.every(id=>poolById.has(id)))return;
+  coopLobbyOverlay?.showLineup({cap,lineup:ids.map(coopLineupEntry)});
+ });
  net.on('status',status=>{
   if(status==='closed'&&coopSession===session&&state.screen==='coopLobby')stopCoopConnection();
  });
@@ -5403,6 +5495,7 @@ function openCoopLobby(useRoomLink){
  coopLobbyOverlay=HHCLobby.open({
   netOpts:{...HHCNet.testOptions(),roomPrefix:'hhc-coop-v2-'},useRoomLink,
   onConnected:connectCoop,
+  lineupData:coopLineupEditorData,editLineup:editCoopLineup,
   onHostStart(net){showCoopBadge(net);showCoopSelection();},
   onGuestStart(){showCoopBadge(coopSession.net);coopMessage='お店を準備しています…';},
   onSolo(){stopCoopConnection();localCoopPlayer=0;showCoopSelection();},
