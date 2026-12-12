@@ -19,6 +19,7 @@
 .hhc-lobby .panel{width:min(780px,96vw);max-height:94vh;background:#fff8ed;border:3px solid #e3c19a;border-radius:22px;padding:14px 20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
 .hhc-lobby h1{margin:0;font-size:22px;text-align:center;color:#e97699;letter-spacing:.04em}
 .hhc-lobby p{margin:0;font-size:14px;text-align:center;color:#78586d}
+.hhc-lobby .menu-actions{flex-wrap:wrap}
 .hhc-lobby .row{display:flex;gap:12px;justify-content:center;align-items:stretch}
 .hhc-lobby button{font:inherit;font-weight:800;font-size:18px;min-height:52px;min-width:120px;padding:8px 18px;border-radius:16px;border:2px solid #e3c19a;background:#fff;color:#4b2d43;cursor:pointer}
 .hhc-lobby button:active{transform:translateY(1px)}
@@ -112,8 +113,13 @@ dialog.hhc-home-dialog{position:fixed;inset:0;margin:auto;width:min(365px,92vw);
       for (const host of owned) picker.appendChild(new Option(host.name + '　' + host.role, host.id));
       const status = el('p', 'lineup-status', '出勤順を変更するか、在籍ホストと入れ替えます。');
       status.setAttribute('role', 'status');
-      function change(index, id) {
-        if (!edit(index, id)) {
+      let saving = false;
+      async function change(index, id) {
+        if (saving) return;
+        saving = true;
+        const saved = await edit(index, id);
+        saving = false;
+        if (!saved) {
           status.textContent = '編成を保存できませんでした。';
           return;
         }
@@ -195,8 +201,8 @@ dialog.hhc-home-dialog{position:fixed;inset:0;margin:auto;width:min(365px,92vw);
     function showLineup(role) {
       if (o.lineupData) updateLineup = lineupPanel(panel, role === 'host' ?
         { read: o.lineupData, openEditor: () => {
-          closeLineup = lineupDialog(o.lineupData, (slot, id) => {
-            if (!o.editLineup(slot, id)) return false;
+          closeLineup = lineupDialog(o.lineupData, async (slot, id) => {
+            if (!await o.editLineup(slot, id)) return false;
             updateLineup?.(o.lineupData());
             return true;
           });
@@ -227,8 +233,10 @@ dialog.hhc-home-dialog{position:fixed;inset:0;margin:auto;width:min(365px,92vw);
       msgEl = el('div', 'msg'); panel.appendChild(msgEl);
       const actions = [btn('ひとりで遊ぶ', '', () => { done(); o.onSolo && o.onSolo(); })];
       if (o.onManual) actions.push(btn('説明書', '', o.onManual));
+      if (o.onNotice) actions.push(btn('お知らせ', 'home', o.onNotice));
+      if (o.onHistory) actions.push(btn('アプデ一覧', 'home', o.onHistory));
       if (o.onHome) actions.unshift(home());
-      panel.appendChild(el('div', 'row')).append(...actions);
+      panel.appendChild(el('div', 'row menu-actions')).append(...actions);
     }
     async function hostRoom() {
       clear(); const room = fresh(); panel.appendChild(el('h1', '', '部屋をつくっています…'));
