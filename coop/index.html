@@ -32,7 +32,7 @@ const TUNE={
  mixSec:3, fruitSec:6, fruitRequest:.3, careRestTime:2,
  rackLife:{q:[40,70],c:[15,30],w:[30,60],y:[40,70],x:[10,20],p:[30,60]},
  quality:{perfect:[1.15,18],fresh:[1,16],good:[1,13],direct:[1,13],warm:[.7,6]},
- waitPenalty:{rank:8,grace:8,rate:1,cap:12}, missed:10, scorePopup:1.2,
+ waitPenalty:{rank:8,grace:8,rate:1,cap:12}, missed:10,
  stars:[74,73,61], prepGoalFrom:2,
  expanded:{time:55,timePerNight:4,interval:.35,patience:34,patiencePerNight:1.8,interiorBonus:10,
   talk:6,prepTarget:2,satisfaction:[84,66,62,57],satisfactionLateDrop:2,
@@ -1070,6 +1070,14 @@ function trayNotice(s,text,detail=''){
  s.trayNotice={text,detail,until:s.notice.until};
 }
 function effect(s,text,x,y,coin=false){s.effects.push({text,x,y,coin,at:s.elapsed});}
+const feedbackDuration={ring:1.8,expression:2,popup:1.5};
+function serviceFeedback(s,t,tier,text,{guest=t?.guest,departure=false,score}={}){
+ const seat=departure&&t?seatPosition(t,'guest'):null;
+ const [x,y]=seat??[guest?.x??t?.x,guest?.y??t?.y];
+ const e={feedback:true,table:t?.id??null,guest:guest?.id,tier,text,at:s.elapsed,x,y,score};
+ if(departure)e.portrait={face:guest.face,hime:guest.hime};
+ s.effects.push(e);
+}
 function ramp(s){return s.cfg.endless?Math.floor(s.elapsed/45):0;}
 function waitXY(i){
  const {wait,hallHit}=roomLayout();
@@ -1455,6 +1463,8 @@ function updatePots(s){
   if(age>=burn){
    dropJobs(s,job=>job.kind==='potTake'&&job.pot===pot);
    pot.phase='failed';pot.warning=true;waste(s,pot.key??'h');beep(235);
+   const t=pot.forOrder&&s.tables.find(t=>t.guest?.orders.some(o=>o.status==='open'&&orderRef(t,o)===pot.forOrder));
+   if(t)serviceFeedback(s,t,'bad','調理失敗');
   }else if(age>=warm){
    pot.phase='warning';pot.warning=true;pot.quality='warm';
    if(previous!=='warning')beep(430);
@@ -1618,7 +1628,8 @@ function scoreServe(s,t,o,quality){
  const call=s.callState.active?TUNE.callMult:1;
  const hostMult=tierStats[t.host?.tier]?.salesMult??1;
  o.price=Math.round((base+early)*combo.mult*call*hostMult);s.sales+=o.price;
- s.effects.push({text:'+'+o.price,x:t.x,y:t.y-85,at:s.elapsed,table:t.id,score:{base,early,combo:combo.mult,call,hostMult}});
+ const tier=quality==='warm'||!early?'bad':quality==='perfect'||ratio>=.75?'great':'normal';
+ serviceFeedback(s,t,tier,(!early?'遅れ ':quality==='warm'?'品質低下 ':'')+'+'+o.price,{score:{base,early,combo:combo.mult,call,hostMult}});
  return true;
 }
 function drinkGain(s,t,gain){
@@ -1637,17 +1648,19 @@ function awardHime(s,t){
  if(!b.hime||b.himeAwarded||t.hostsNeeded>1&&!b.fullTeam||!b.orders.every(o=>o.scored))return;
  b.himeAwarded=true;b.satisfaction+=TUNE.hime.satisfaction;
  s.sales+=TUNE.hime.bonus;
- effect(s,'完全達成 ＋'+TUNE.hime.bonus,t.x,t.y-75,true);
+ return TUNE.hime.bonus;
 }
 function finishServing(s,t,o,quality,{wheel=false,cold=false}={}){
  if(!o||!scoreServe(s,t,o,quality))return;
+ const feedback=s.effects.at(-1);
  s.quality[quality]++;
  const h=t.host,b=t.guest;
  b.satisfaction+=TUNE.quality[quality][1]+(h.stage!=='collapsed'&&h.specialties.includes(o.key)?8:0);
  if(!wheel)drinkGain(s,t,drinks[o.key].gain);
  if(o.key==='b'){s.stats.bottles++;if(cold)s.stats.coldBottles++;}
  if(TUNE.potHeat[o.key]&&quality==='perfect')s.stats.hotPerfect++;
- awardHime(s,t);
+ const bonus=awardHime(s,t);
+ if(bonus)feedback.text=feedback.text.replace(/\+\d+$/, '+'+(o.price+bonus));
  beep(760);beep(920,.075,.08);
 }
 function callCandidates(s){
@@ -1718,7 +1731,7 @@ function finishCork(s,j,result){
  if(result==='late'){
   t.guest.satisfaction-=TUNE.foamCost;
   t.cork.phase='foam';j.step='wipe';j.quality='warm';timed(j,TUNE.wipeSec);
-  effect(s,'泡あふれ',t.x,t.y-66);
+  serviceFeedback(s,t,'bad','泡あふれ');
   return;
  }
  t.cork=null;t.pending=null;s.owner.job=null;t.corkBurst={at:s.elapsed,perfect:result==='perfect'};
@@ -1736,10 +1749,12 @@ function updateCork(s,j){
  c.p=clamp((s.elapsed-c.at)/TUNE.corkSec);j.p=c.p;
  if(c.p===1)finishCork(s,j,'late');
 }
-function missOrder(s,b,o){
+function missOrder(s,t,o){
+ const b=t.guest;
  if(o.status==='served'||o.status==='missed')return;
  o.status='missed';o.state='late';s.stats.missed++;
  b.satisfaction-=TUNE.missed+(b.hime?TUNE.hime.missed:0);
+ serviceFeedback(s,t,'bad','未提供');
 }
 const staffHome=(role,id)=>roomLayout().staffHomes?.[role==='floor'?id:2]??
  (role==='floor'?[466+id*62,487]:[958,481]);
@@ -1990,6 +2005,7 @@ function tableTap(s,t,requested=null){
    const action=orderAction(s,t,order);
    if(s.tray.length&&action!=='トレイがいっぱい'&&orderState(s,t,order)==='wait'){
     t.wrongUntil=s.elapsed+.3;
+    serviceFeedback(s,t,'bad','注文違い');
     notify(s,'そのドリンクは頼まれていません（'+names[order.key]+'がお望みです）');
     beep(330);beep(280,.075,.08);
    }else notify(s,action);
@@ -2307,7 +2323,10 @@ function complete(s,j){
  const satisfaction=clamp(b.satisfaction+4*s.upgrades.host.bonus,0,100);
  const coins=Math.round((45+(b.towerSales||0)+Math.round(satisfaction*.45)+3*s.upgrades.host.bonus)*tierStats[h.tier].salesMult);
  s.served++;s.sales+=coins;s.satisfied+=satisfaction;
- effect(s,'+'+coins,t.x,t.y-75,true);beep(920);
+ const gold=s.cfg.satisfaction??TUNE.stars[Math.floor(s.cfg.rank/8)];
+ const tier=b.orders.some(o=>o.status==='missed')?'bad':satisfaction>=gold?'great':
+  satisfaction<gold-4?'bad':'normal';
+ serviceFeedback(s,t,tier,'+'+coins,{departure:true});beep(920);
  if(b.hime)s.stats.hime++;
  releaseHost(s,t);t.phase='dirty';t.guest=null;t.call=null;t.cork=null;
 }
@@ -2390,6 +2409,7 @@ function update(s,dt){
   if(b.reserved)continue;
   if(s.elapsed>=s.towerUntil)b.patience-=dt;
   if(b.patience<=0){
+   serviceFeedback(s,null,'bad','お帰り',{guest:b,departure:true});
    s.waiting=s.waiting.filter(guest=>guest!==b);
    eachPlayer(s,()=>{if(s.selection.guest===b.id)s.selection.guest=null;});
    loseGuest(s);if(state.screen!=='play')return;
@@ -2409,6 +2429,7 @@ function update(s,dt){
    if(!t.waitingHost||updateHelp(s,t,dt))continue;
    t.hostWaitLeft=Math.max(0,t.hostWaitLeft-dt);
    if(!t.hostWaitLeft){
+    serviceFeedback(s,t,'bad','お帰り',{departure:true});
     releaseHost(s,t);t.waitingHost=false;t.guest=null;t.phase='free';
     loseGuest(s);if(state.screen!=='play')return;
    }
@@ -2423,6 +2444,7 @@ function update(s,dt){
    const penalty=TUNE.waitPenalty;
    if(s.cfg.rank>=penalty.rank&&o.status==='open'&&o.serveLeft===undefined&&o.openedAt!==undefined){
     const total=clamp((s.elapsed-o.openedAt-penalty.grace)*penalty.rate,0,penalty.cap);
+    if(total>0&&!o.waitCost)serviceFeedback(s,t,'bad','お待たせ');
     b.satisfaction-=total-(o.waitCost??0);o.waitCost=total;
    }
   });
@@ -2434,7 +2456,7 @@ function update(s,dt){
    const finishing=active?.kind==='deliver'&&active.table===t&&active.started;
    const owned=new Set([finishing?active.order:null,t.call?b.orders[t.call.order]:null,
     t.wheel?.phase==='running'?b.orders[t.wheel.order]:null]);
-   for(const o of b.orders)if(!owned.has(o))missOrder(s,b,o);
+   for(const o of b.orders)if(!owned.has(o))missOrder(s,t,o);
    if(t.pending==='deliver'&&!finishing)dropJobs(s,j=>j.table===t&&j.kind==='deliver');
    if((finishing&&active.key==='f')||t.wheel?.phase==='running'||(t.call&&t.call.phase!=='active'))continue;
    t.phase='checkout';
@@ -2442,7 +2464,7 @@ function update(s,dt){
   }
  }
  for(const t of s.tables)for(const o of t.guest?.orders??[])o.state=orderState(s,t,o);
- s.effects=s.effects.filter(e=>s.elapsed-e.at<(e.score?TUNE.scorePopup:1.75));
+ s.effects=s.effects.filter(e=>s.elapsed-e.at<(e.feedback?feedbackDuration.expression:1.75));
  const escorting=s.escort||s.coopPlayers&&Object.entries(s.coopPlayers).some(([id,p])=>Number(id)!==s.activePlayer&&p.escort);
  if(!s.cfg.endless&&s.arrived===s.cfg.guests&&!s.waiting.length&&!escorting&&
   s.tables.every(t=>t.phase==='free')&&allOwners(s).every(o=>!o.job&&!o.queue.length))finishShift();
@@ -4007,7 +4029,8 @@ function speechArt(s,overlays){
   const best=candidates.find(([x,y])=>!blocked.some(rect=>overlaps([x-width/2-2,y-14,width+4,30],rect)));
   if(!best)continue;
   const [x,y]=best;
-  blocked.push([x-width/2-2,y-14,width+4,30]);b.x=x;b.y=y;
+  const bounds=[x-width/2-2,y-14,width+4,30];
+  blocked.push(bounds);overlays.push(bounds);b.x=x;b.y=y;
   const fill=b.hostTurn?'#f5e6f7':'#fff3d9';
   box(x-width/2,y-12,width,24,fill,'#80627a',8,1.5);
   const edge=y+11,tip=edge+6;
@@ -4155,7 +4178,7 @@ function userTableDetails(s,t){
     s.orderSelection={table:t.id,guest:b.id,index:b.orders.indexOf(o)};
    });
   });
- }else if(!t.help){
+ }else if(!t.help&&!hideServicePhase(t)){
   const labelY=nominated?oy-5:oy+3;
   box(x-78,labelY,156,28,nominated?'#61416e':'#fff8ef','#987295',12,1.5);
   const auto=t.waitingHost&&!t.awaitingNominee&&!t.hosts.length;
@@ -4181,9 +4204,7 @@ function userTableDetails(s,t){
  if(availableHelp(s,t))button('help-'+t.id,'＋ヘルプ',x-106,y+42,84,48,()=>dispatchHelp(s,t),'mint',17);
  if(b&&t.phase!=='reserved')gauge(x-20,y+47,126,9,left,urgent?'#df5268':'#66b495');
  if(nominated&&active.length)darkLabel(x-22,y+62,128,23,'指名中 '+t.host.name,15);
- const score=s.effects.findLast(e=>e.score&&e.table===t.id);
- if(score)darkLabel(x-22,y+62,128,23,score.text,18);
- else if(!nominated&&t.bubble&&t.phase==='talk'&&!t.cork&&!t.call&&!t.wheel){
+ if(!nominated&&t.bubble&&t.phase==='talk'&&!t.cork&&!t.call&&!t.wheel){
   const bubble=t.bubble;
   bubble.x=x+42;bubble.y=y+75;
   box(x-22,y+62,128,26,'#fff4ee','#b497b1',8,1.5);
@@ -4195,6 +4216,122 @@ function userTableDetails(s,t){
  if(urgent)badge('!',x+88,y+28,'#c93d58',12);
  if(t.phase==='checkout')txt(t.wheel?'台を回収':'会計',x+43,y+30,18,palette.ink,900,'center',105);
 }
+const feedbackStyle={
+ great:{ringColor:'#50ffc1',ringClass:'emerald',expression:'radiant',popupColor:'#a5ffcf'},
+ normal:{ringColor:'#ffc958',ringClass:'amber',expression:'smile',popupColor:'#ffecaf'},
+ bad:{ringColor:'#ff5f76',ringClass:'red',expression:'frown',popupColor:'#ff9baa'}
+};
+let activeFeedback=[];
+const hideServicePhase=t=>!t.waitingHost&&t.phase!=='reserved'&&activeFeedback.some(e=>e.table===t.id);
+function serviceEntries(s){
+ if(!s.effects.length)return [];
+ const seats=new Map();
+ for(const e of s.effects){
+  const age=s.elapsed-e.at,t=s.tables[e.table];
+  if(!e.feedback||age<0||age>=feedbackDuration.expression||
+   (t?.guest&&t.guest.id!==e.guest))continue;
+  const {ringColor,ringClass,expression,popupColor}=feedbackStyle[e.tier];
+  seats.set(e.table??'guest-'+e.guest,{...e,age,ringColor,ringClass,expression,popupColor,
+   ring:age<feedbackDuration.ring,popupText:e.text,popupBounds:null});
+ }
+ return [...seats.values()];
+}
+function drawServiceRing({age,ringColor},x,y,scale=1){
+ const pulse=1+.08*Math.sin(age*10);
+ g.save();
+ g.globalAlpha=clamp((feedbackDuration.ring-age)/.5);
+ g.shadowColor=ringColor;g.shadowBlur=9;
+ ell(x,y-5,32*scale*pulse,11*scale*pulse,ringColor+'30',ringColor,3);
+ g.shadowBlur=0;
+ ell(x,y-5,28*scale*pulse,8*scale*pulse,null,ringColor+'96',1);
+ g.restore();
+}
+function drawServiceGuest(s,e,x,y,scale,guest){
+ const b=guest??e.portrait;
+ const look=guest?.look??guestLook(s.cfg,e.guest);
+ const rise=e.tier==='great'?Math.abs(Math.sin(e.age*12))*4*clamp((2-e.age)/.5):0;
+ g.save();
+ if(!guest)g.globalAlpha=.78*clamp((2-e.age)/.45);
+ const appearance=!guest&&b.hime?himeLook(look):look;
+ person(x,y-rise,appearance,{scale,face:b.face,seated:true});
+ g.translate(x,y-rise-57*scale);g.scale(scale*b.face*(appearance.build||1),scale);
+ drawServiceFace(e.expression,appearance.skin);
+ g.restore();
+}
+function drawServiceFace(expression,skin){
+ // Repaint the features over the seated guest's face, keeping hair and accessories clear.
+ const bad=expression==='frown',great=expression==='radiant';
+ if(bad){
+  ell(0,5,18,14,'#e7587338');
+  poly([[23,-7],[20,-1],[21,2],[25,2],[26,-1]],'#bdeeff','#477491',1.3);
+ }
+ if(great||bad){
+  for(const dx of [-8,8]){
+   if(great){
+    ell(dx,2,4,5,skin);
+    poly([[dx,-4],[dx+1.5,0],[dx+5,2],[dx+1.5,4],[dx,8],
+     [dx-1.5,4],[dx-5,2],[dx-1.5,0]],'#fff9bd','#624038',1.3);
+   }else poly([[dx-4,-5-Math.sign(dx)*2],[dx+4,-5+Math.sign(dx)*2]],null,'#893043',2.3,false);
+  }
+ }
+ ell(0,12,7,4,skin);
+ if(bad)ell(0,12,7,4,'#e7587338');
+ g.beginPath();
+ if(great){
+  g.moveTo(-8,9);g.lineTo(8,9);g.quadraticCurveTo(0,24,-8,9);
+  fillShape('#993c58','#713145',1.2);
+  poly([[-5,10],[5,10],[3,12],[-3,12]],'#fff9e8');
+ }else{
+  g.moveTo(-5,bad?15:10);g.quadraticCurveTo(0,bad?7:18,6,bad?15:10);
+  fillShape(null,bad?'#893043':'#994f58',1.8);
+ }
+}
+function drawServicePopups(overlays){
+ if(!activeFeedback.length)return;
+ const {zones,fixtures}=roomLayout();
+ const controls=hits.map(({x,y,w,h})=>[x,y,w,h]);
+ // The U bar's lower edge is a decorative row of stools below its counter.
+ const bar=roomLayout().tableGroups?[0,76,W,110]:zones.bar;
+ const blocked=[zones.hud,bar,zones.tray,zones.showcase,...Object.values(fixtures),...overlays,...controls].filter(Boolean);
+ const height=26,rise=12;
+ for(const e of activeFeedback){
+  if(e.age>=feedbackDuration.popup)continue;
+  const text=e.popupText,coin=text.includes('+');
+  g.font='900 22px "Noto Sans CJK JP", sans-serif';
+  const width=Math.ceil(g.measureText(text).width)+(coin?39:18);
+  const anchorY=e.y-(e.table===null?50:82);
+  // Reserve the entire float path so neighboring popups can rise independently.
+  const preferredX=clamp(e.x-width/2,6,W-width-6),pathHeight=height+rise+4;
+  let lane;
+  for(const dy of [0,-8,8,-16,16,-24,24,-40,40,-56,56,-72,72]){
+   const y=clamp(anchorY+dy-height/2,6+rise,H-height-6),top=y-rise-2;
+   const row=blocked.filter(([,by,,bh])=>top<by+bh&&top+pathHeight>by);
+   // The nearest clear spot is at the preferred position or at an obstacle edge.
+   const positions=[preferredX,...row.flatMap(([bx,,bw])=>[bx-width-2,bx+bw+2])];
+   positions.sort((a,b)=>Math.abs(a-preferredX)-Math.abs(b-preferredX));
+   const x=positions.find(x=>x>=6&&x+width<=W-6&&Math.abs(x-preferredX)<=120&&
+    !row.some(([bx,,bw])=>x-2<bx+bw&&x+width+2>bx));
+   if(x===undefined)continue;
+   lane=[x,y];blocked.push([x-2,top,width+4,pathHeight]);break;
+  }
+  if(!lane)continue;
+  const [x,base]=lane,y=base-rise*e.age/feedbackDuration.popup;
+  e.popupBounds=[x-2,y-2,width+4,height+4];
+  g.save();
+  g.globalAlpha=clamp((feedbackDuration.popup-e.age)/.46);
+  box(x,y,width,height,'#36243bea',e.ringColor,8,1.5);
+  if(coin)icon('coin',x+15,y+height/2,20);
+  g.font='900 22px "Noto Sans CJK JP", sans-serif';
+  g.textAlign='left';g.textBaseline='middle';
+  g.fillStyle=e.popupColor;g.fillText(text,x+(coin?29:9),y+height/2);
+  g.restore();
+ }
+}
+window.__hhcFeedback=()=>{
+ draw();
+ return activeFeedback.map(({table,tier,ringColor,ringClass,expression,popupText,popupColor,ring,popupBounds})=>
+  ({table,tier,ringColor,ringClass,expression,popupText,popupColor,ring,popupBounds}));
+};
 function tableArt(s,t){
  const {x,y,id,phase,guest:b}=t;
  const theme=roomThemes[s.cfg.city];
@@ -4217,8 +4354,13 @@ function tableArt(s,t){
  booth(x,y,vip?{...theme,trim:'#dda94f'}:theme,tableHit?.94:.74);
  for(const h of t.hosts)if(h.state==='talk')drawHost(s,h,true);
  if(t.help?.host.state==='helpSeated')drawHost(s,t.help.host,true);
+ const feedback=activeFeedback.find(entry=>entry.table===id);
+ if(feedback?.ring)drawServiceRing(feedback,feedback.x,feedback.y);
+ if(feedback?.portrait&&!b)
+  drawServiceGuest(s,feedback,feedback.x,feedback.y,.80);
  if(b&&phase!=='reserved'){
-  drawActor(b,{scale:.80,seated:true});
+  if(feedback?.guest===b.id)drawServiceGuest(s,feedback,b.x,b.y,.80,b);
+  else drawActor(b,{scale:.80,seated:true});
   if(b.hime){
    crown(b.x,b.y-57,.8);
    for(let i=0;i<5;i++){
@@ -4796,6 +4938,10 @@ function waitingReception(s){
  stationSurface(dx,dy+12,dw,16,'wood');
  txt('受付',dx+dw/2,dy+36,wait.compact?14:16,palette.ink,900,'center');
  if(s.preview)txt('来店予告 '+(s.cfg.wave&&s.preview.wave>1?s.preview.wave+'組':names[s.preview.key]),x+w-119,y+(wait.compact?11:47),14,palette.ink,850,'right',126);
+ for(const e of activeFeedback.filter(e=>e.table===null&&e.portrait)){
+  if(e.ring)drawServiceRing(e,e.x,e.y,.75);
+  drawServiceGuest(s,e,e.x,e.y-10,wait.compact?.40:.60);
+ }
  s.waiting.forEach((b,i)=>{
   const [gx,gy]=waitXY(i);
   const back=wait.compact?38:58;
@@ -4879,6 +5025,15 @@ function userPlay(s){
   if(coopIsGuest())coopGuestPaused=true;
   else{state.paused=true;snapshotRun();}
  },'light',20);
+  if(activeFeedback.length){
+  const obstacles=s.tables.flatMap(t=>{
+   const count=t.guest?.orders.filter(o=>o.status==='open').length??0;
+   const label=count?[t.x-count*35,t.y-74,count*70,42]:
+    hideServicePhase(t)?null:[t.x-80,t.y-77,160,44];
+   return [label,[t.x-24,t.y+58,154,35]];
+  });
+  drawServicePopups(obstacles);
+ }
  if(state.paused||coopGuestPaused)pauseMenu(s);
 }
 function play(){
@@ -4894,6 +5049,10 @@ function play(){
   if(t.hostTarget)badge('↓',t.x+78,t.y-45,'#176d65',11);
  }
  if(o.job?.target&&o.moving)dotted(o.x,o.y,...o.job.target,'#fff1a3');
+ for(const e of activeFeedback.filter(e=>e.table===null&&e.portrait)){
+  if(e.ring)drawServiceRing(e,e.x,e.y,.75);
+  drawServiceGuest(s,e,e.x,e.y,.60);
+ }
  for(const b of s.waiting){
   if(s.selection.guest===b.id||b.reserved)ell(b.x,b.y,28,10,null,'#d78c45',3);
   drawActor(b,{scale:.60});
@@ -4956,22 +5115,8 @@ function play(){
   }
   overlays.push([x,y,width,69]);
  }
- const scoredTables=new Set();
- for(const e of s.effects.filter(e=>e.score).reverse()){
-  const t=s.tables[e.table];
-  if(!t||scoredTables.has(t.id))continue;
-  scoredTables.add(t.id);
-  const {base,early,combo,call}=e.score;
-  const width=roomLayout().compact?154:224;
-  const [x,y]=placeOverlay(t,width,57,t.y-89,[...ribbons,...overlays]);
-  card(x,y,width,57,'#fff4d8','#d8a34d',9);
-  txt(e.text,x+width/2,y+13,23,'#6d3a54',900,'center');
-  txt('基本 '+Number(base.toFixed(2))+'　早出し ＋'+early,x+width/2,y+32,18,palette.ink,850,'center',width-12);
-  txt('コンボ ×'+combo.toFixed(1)+'　コール ×'+call.toFixed(1),x+width/2,y+48,18,palette.ink,850,'center',width-12);
-  overlays.push([x,y,width,57]);
- }
  for(const e of s.effects){
-  if(e.score)continue;
+  if(e.feedback||e.score)continue;
   const naturalY=e.y-(s.elapsed-e.at)*28;
   const y=Math.max(s.rack.length&&e.x>510?304:234,naturalY);
   const width=Math.max(e.coin?65:55,e.text.length*15+14);
@@ -5008,6 +5153,7 @@ function play(){
   lines.forEach((line,i)=>txt(line,828,20+(i-(lines.length-1)/2)*17,16,'#fff1e3',850));
  }
  button('pause','一時停止',1101,0,151,72,()=>{state.paused=true;snapshotRun();},'light',20);
+ drawServicePopups([...ribbons,...overlays]);
  if(state.paused)pauseMenu(s);
 
 }
@@ -5061,6 +5207,7 @@ function resize(){
 addEventListener('resize',resize);resize();
 function draw(){
  g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);g.lineJoin='round';g.lineCap='round';hits=[];
+ activeFeedback=state.screen==='play'?serviceEntries(state.shift):[];
  views[state.screen]();
  if(fade>0){g.fillStyle='rgba(255,239,227,'+(fade/.22*.68)+')';g.fillRect(0,0,W,H);}
 }
