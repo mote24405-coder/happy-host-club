@@ -75,12 +75,13 @@
 <div id="update-status" hidden><span role="status" aria-live="polite"></span><button type="button" hidden>今すぐ更新</button></div>
 <script>
 'use strict';
-const APP_VERSION="2026.12.13.2";
+const APP_VERSION="2026.12.13.3";
 const UPDATE_NOTES=[
  {text:'注文バランス調整（ボトル30秒上限・VIPダブル人数上限・歌舞伎町後半クーラー2台・中洲5〜6夜緩和）'},
  {text:'施設強化（受付ラウンジ・作り置きラック・シャンパンタワー・シャンパンクーラー）'},
  {text:'シャンパン特化の新ホスト 泡月シオン'},
- {text:'本日のチャレンジ3件と実績24個。達成するとコイン報酬を受け取れます。'}
+ {text:'本日のチャレンジ3件と実績24個。達成するとコイン報酬を受け取れます。'},
+ {text:'2人協力プレイの「ホスト編成」からメンバー選択・コイン雇用・オリジナルキャラのスカウト・育成をまとめて行えるように改善'}
 ];
 const HISTORY_CATEGORIES={
  feature:'✦ 新機能',
@@ -89,7 +90,10 @@ const HISTORY_CATEGORIES={
  fix:'✓ バグ修正'
 };
 const UPDATE_HISTORY=[
- {date:'2026-12-13',version:APP_VERSION,title:'本日のチャレンジ・実績・泡月シオン',notes:[
+ {date:'2026-12-13',version:APP_VERSION,title:'協力プレイのホスト編成',notes:[
+  ['ui',UPDATE_NOTES[4].text]
+ ]},
+ {date:'2026-12-13',version:'2026.12.13.2',title:'本日のチャレンジ・実績・泡月シオン',notes:[
   ['feature',UPDATE_NOTES[3].text],
   ['feature',UPDATE_NOTES[2].text],
   ['feature',UPDATE_NOTES[1].text],
@@ -567,7 +571,11 @@ function changeTraining(id,upgrade){
   if(upgrade)next.coins-=cost;
   return true;
  };
- if(coopMode)return mergeCoopProgress(apply);
+ if(coopMode){
+  const saved=mergeCoopProgress(apply);
+  if(saved)publishCoopLineup();
+  return saved;
+ }
  const next={...state.save};
  if(!apply(next)||!store(next))return false;
  state.save=next;return true;
@@ -959,7 +967,7 @@ function hireHost(hid){
    save.coins=normalized.coins-host.price;
    save.roster={...normalized.roster,...save.roster,owned:[...normalized.roster.owned,hid]};
   });
-  if(hired)didHire();
+  if(hired){didHire();publishCoopLineup();}
   return hired;
  }
  state.save.coins-=host.price;
@@ -975,11 +983,14 @@ function setLineup(ids,city=state.city,cap){
  if(!ids.includes(FIXED_HOST)||ids.length<LINEUP_MIN||ids.length>limit)return false;
  if(!ids.every(id=>typeof id==='string'&&poolById.has(id)&&isOwned(id)))return false;
  const lineup=[FIXED_HOST,...ids.filter(id=>id!==FIXED_HOST)];
- if(coopMode)return mergeCoopProgress((next,normalized)=>{
-  const lineups=normalized.roster.lineups.slice();
-  lineups[city]=lineup.concat((lineups[city]??[]).filter(id=>!poolById.has(id)));
-  next.roster={...normalized.roster,...next.roster,lineups};
- });
+ if(coopMode){
+  const saved=mergeCoopProgress((next,normalized)=>{
+   if(!lineup.every(id=>isOwnedIn(normalized,id)))return false;
+   saveCoopLineup(next,normalized,city,lineup);
+  });
+  if(saved)publishCoopLineup();
+  return saved;
+ }
  state.save.roster.lineups[city]=lineup;store();return true;
 }
 const hostToughness=(host,city)=>Math.round(host.base/(1-.08*state.save.crew.tolerance-.05*state.save.city[city].train));
@@ -4813,7 +4824,7 @@ const operationGuides=[
   '編成の「ホスト育成」で、雇用済みのホストの能力と費用を確認。',
   '最上位は自動着席。ホストによってヘルプ・配膳・単独提供を習得。',
   '矢印は移動先の予告。手動の指示が優先され、自動行動は個別に切替可能。',
-  '協力では出演上限内で両方の保存編成から交互に選び、予約は1Pが管理。']},
+  '協力ロビーの「ホスト編成」で1Pが出演者を決定。スカウトと育成もここから。']},
  {id:'challenges',title:'本日のチャレンジと実績',open:()=>false,art:()=>star(285,380,57),steps:[
   'ホームやステージ選択の「チャレンジ・実績」から確認できます。',
   '日替わりの3件は端末の日付で決まり、営業終了時に記録します。全件達成で追加報酬があります。',
@@ -5088,16 +5099,17 @@ const rosterPageSize=8;
 const tierName=host=>tierStats[host.tier].label;
 const specialtyNames=host=>host.specialties.map(key=>names[key]).join('・');
 const hostPriceLabel=host=>host.price===0?'無料':host.price.toLocaleString()+' コイン';
-// 編成の対象ステージ: 営業前画面からはそのステージ、それ以外は次に遊ぶステージ
+// 編成の対象ステージ: 営業前画面・協力ロビーからはそのステージ、それ以外は次に遊ぶステージ
 function rosterContext(back){
- if(back==='pre')return {stage:state.stage,endless:false};
+ if(back==='pre'||back==='coopSelect')return {stage:state.stage,endless:false};
  const next=state.save.clear[state.city].findIndex(stars=>stars===0);
  if(next<0&&cityCleared(state.city))return {stage:STAGES-1,endless:true};
  return {stage:Math.max(0,next),endless:false};
 }
 function openRoster(back){
+ if(coopIsGuest())return;
  const ctx=rosterContext(back);
- state.rosterUi={back,...ctx,tab:0,page:0,draft:editLineup(state.city,ctx.stage,ctx.endless),confirm:null,toast:null,picker:null};
+ state.rosterUi={back,...ctx,tab:0,page:0,draft:editLineup(state.city,ctx.stage,ctx.endless),training:false,confirm:null,toast:null,picker:null};
  screen('roster');
 }
 function rosterToast(text){state.rosterUi.toast={text,until:Date.now()+2600};}
@@ -5214,7 +5226,7 @@ function roster(){
  list.slice(ui.page*rosterPageSize,(ui.page+1)*rosterPageSize).forEach((host,i)=>{
   const x=58+(i%4)*293,y=313+Math.floor(i/4)*152,w=284,h=144,owned=isOwned(host.hid),pos=ui.draft.indexOf(host.hid),inLineup=pos>=0;
   rosterCard(host,x,y,w,h,owned,inLineup,inLineup&&pos>=cap);
-  if(ui.training&&!host.fixed){
+  if(ui.training&&!host.fixed&&(ui.back!=='coopSelect'||owned)){
    box(x+9,y+100,79,31,'#563957',null,7);
    txt(owned?'Ｌｖ '+training(host.hid).level:'育成',x+48,y+116,15,'#fff4eb',900,'center');
    hit('roster-training-'+host.hid,x,y,w,h,()=>openHostTraining(host.hid,'roster'));
@@ -6867,7 +6879,7 @@ window.HHC={stageCount:STAGES,cityCount:CITY_COUNT,state,rosters,pool,views,getO
  },setTimeScale(n){if(Number.isFinite(n))state.timeScale=clamp(n,0,30);return state.timeScale;},addCoins(n){if(Number.isFinite(n)){state.save.coins=int(state.save.coins+n,1e9);store();}return state.save.coins;},finishShift}};
 let coopSession=null,coopBadge=null,coopLobbyOverlay=null,localCoopPlayer=0,coopRound=0;
 let coopMessage='協力プレイを読み込み中…';
-let coopGuestPaused=false,coopHomeDialog=null,coopGoingHome=false,coopBackgroundTimer,closeCoopLineup;
+let coopGuestPaused=false,coopHomeDialog=null,coopGoingHome=false,coopBackgroundTimer;
 const coopIsGuest=()=>coopSession?.role==='guest';
 let coopGuestProfile=false,coopGuestCast=null;
 async function initialProfileIdentifier(){
@@ -6899,7 +6911,7 @@ async function receiveGuestCast(session,data){
 function sharedCoopCast(city,stage,endless){
  const local=lineupHosts(city,stage,endless);
  const remote=coopSession?.net.status==='connected'?coopGuestCast?.[city]??[]:[];
- if(!remote.length)return local;
+ if(storedLineup(city)||!remote.length)return local;
  const cap=stageCap(city,stage,endless);
  const cast=[local[0]];
  function add(host,player,shiftSkills){
@@ -6951,8 +6963,8 @@ function publishCoopLineup(){
  coopSession.pump();
 }
 function editCoopLineup(slot,id){
- const role=state.screen==='coopLobby'?coopLobbyOverlay?.net?.role:coopSession?.role;
- if(role!=='host'||!['coopLobby','coopSelect'].includes(state.screen))return false;
+ const role=coopLobbyOverlay?.net?.role;
+ if(role!=='host'||state.screen!=='coopLobby')return false;
  const {city,stage}=state,cap=stageCap(city,stage);
  const saved=mergeCoopProgress((next,normalized)=>{
   const active=stageLineup(city,stage,false,normalized);
@@ -6967,24 +6979,23 @@ function editCoopLineup(slot,id){
    if(from>=0&&slot<lineup.length)[lineup[from],lineup[slot]]=[lineup[slot],id];
    else if(from<0)lineup.splice(slot,slot<active.length?1:0,id);
   }
-  const stored=next.roster?.lineups;
-  const lineups=Array.isArray(stored)?stored.slice():stored?{...stored}:[];
-  const raw=stored?.[city];
-  const remaining=lineup.slice();
-  // Keep unknown entries in place, including any extension objects in the row.
-  const row=Array.isArray(raw)?raw.map(value=>poolById.has(value)&&isOwnedIn(normalized,value)?remaining.shift():value):[];
-  for(let i=row.length-1;i>=0;i--)if(row[i]===undefined){
-   if(i===row.length-1)row.pop();else row[i]=null;
-  }
-  lineups[city]=row.concat(remaining);
-  next.roster={...normalized.roster,...next.roster,lineups};
+  saveCoopLineup(next,normalized,city,lineup);
  });
  if(saved)publishCoopLineup();
  return saved;
 }
-function openCoopLineupEditor(){
- if(coopSession?.role!=='host'||state.screen!=='coopSelect')return;
- closeCoopLineup=HHCLobby.lineupDialog(coopLineupEditorData,(slot,id)=>withProgressLock(()=>editCoopLineup(slot,id)));
+function saveCoopLineup(next,normalized,city,lineup){
+ const stored=next.roster?.lineups;
+ const lineups=Array.isArray(stored)?stored.slice():stored?{...stored}:[];
+ const raw=stored?.[city];
+ const remaining=lineup.slice();
+ // Keep unknown entries in place, including extension objects in the row.
+ const row=Array.isArray(raw)?raw.map(value=>poolById.has(value)&&isOwnedIn(normalized,value)?remaining.shift():value):[];
+ for(let i=row.length-1;i>=0;i--)if(row[i]===undefined){
+  if(i===row.length-1)row.pop();else row[i]=null;
+ }
+ lineups[city]=row.concat(remaining);
+ next.roster={...normalized.roster,...next.roster,lineups};
 }
 function showCoopSelection(){
  void withProgressLock(()=>{
@@ -6998,7 +7009,7 @@ function coopSelect(){
  backdrop();
  card(32,15,1216,668,'#fff9f0','#d6b6a1',24);
  txt('協力ロビー',48,54,34,palette.ink,900);
- const guest=coopIsGuest(),paired=coopSession?.net.status==='connected',room=!!coopSession;
+ const guest=coopIsGuest(),paired=coopSession?.net.status==='connected';
  txt(paired?'オーナー 1P ＋ 2P':'オーナー 1人',48,85,18,palette.quiet,850);
  rewardButton('coop-star3',523,31,'coopSelect');
  button('coop-challenges','チャレンジ・実績',449,510,233,42,()=>openChallenges('coopSelect'),'mint',19);
@@ -7025,13 +7036,13 @@ function coopSelect(){
   if(i<LEGACY_STAGES)txt(name,x+12,y+51,22,ink,850,'left',200);
   if(!guest&&open)hit('coop-stage-'+i,x,y,222,h,()=>{state.stage=i;});
  });
- if(room){
+ {
   const hosts=lineupHosts(state.city,state.stage),cap=stageCap(state.city,state.stage);
   txt('所持ホスト '+pool.filter(h=>isOwned(h.hid)).length+'人　 コイン '+state.save.coins.toLocaleString(),
-   1229,guest?550:504,20,palette.ink,850,'right');
+   1229,670,20,palette.ink,850,'right');
   txt('出勤ホスト '+hosts.length+'/'+cap,49,529,23,palette.ink,900);
   if(guest)txt('編成はホスト（1P）が決定します',231,529,20,palette.quiet,800);
-  else button('coop-lineup','ホスト編成',231,511,153,38,openCoopLineupEditor,'purple',19);
+  else button('coop-lineup','ホスト編成',231,511,196,42,()=>openRoster('coopSelect'),'purple',20);
   hosts.forEach((host,i)=>{
    const x=49+i*128,type=types[host.type];
    card(x,558,120,95,'#f8ebf6','#d6b6ce',12);
@@ -7039,15 +7050,10 @@ function coopSelect(){
    txt(host.name,x+60,617,17,palette.ink,900,'center',111);
    txt(type.icon+' '+type.name,x+60,637,16,type.color,850,'center',111);
   });
- }else{
-  const owned=pool.filter(h=>isOwned(h.hid)).length;
-  const lineup=lineupHosts(state.city,state.stage,false).map(h=>h.name).join('・');
-  txt('所持ホスト '+owned+'人　 コイン '+state.save.coins.toLocaleString(),49,600,23,palette.ink,850);
-  txt('編成　'+lineup,49,639,19,palette.quiet,800,'left',750);
  }
- if(room&&guest)txt('ホストがステージを選んでいます',1229,625,22,palette.quiet,850,'right');
+ if(guest)txt('ホストがステージを選んでいます',1229,625,22,palette.quiet,850,'right');
  if(!guest){
-  button('coop-training','ホスト育成',1037,515,194,54,()=>{
+  button('coop-training','育成ショートカット',1037,515,194,54,()=>{
    openRoster('coopSelect');state.rosterUi.training=true;
   },'light',19);
   button('coop-facility','施設強化',699,515,135,42,()=>openFacility('coopSelect'),'purple',19);
@@ -7086,13 +7092,13 @@ function removeCoopPlayer(id){
 }
 function serializeCoop(){
  // Share game data used by the guest UI. Unknown save fields stay in local storage.
- const {clear,roster,coins,city,host,crew,legacyDistricts,legacyEndless,endless,claimedStar3,claimedDistrict,facility,challengeProgress,challengeClaims}=state.save;
+ const {clear,roster,coins,city,host,crew,legacyDistricts,legacyEndless,endless,claimedStar3,claimedDistrict,facility,hostAbilities,challengeProgress,challengeClaims}=state.save;
  const activeScreen=state.screen==='manual'?state.manual.back:['facilityShop','assistShop','star3Rewards','challenges','hostTraining','roster'].includes(state.screen)?'coopSelect':state.screen;
  const guide=state.guide;
  return {meta:{round:coopRound,screen:activeScreen,city:state.city,stage:state.stage,
   paused:state.paused||state.screen==='manual',result:state.result,hasShift:!!state.shift,
   guide:activeScreen==='guide'?{cfg:guide.s.cfg,ids:guide.pages.map(p=>p.id),index:guide.index}:null},
-  progress:{clear,roster,coins,city,host,crew,legacyDistricts,legacyEndless,endless,claimedStar3,claimedDistrict,facility,challengeProgress,challengeClaims},
+  progress:{clear,roster,coins,city,host,crew,legacyDistricts,legacyEndless,endless,claimedStar3,claimedDistrict,facility,hostAbilities,challengeProgress,challengeClaims},
   ...(state.shift?serializeShift(state.shift):{})};
 }
 function applyCoop(view){
@@ -7134,7 +7140,6 @@ function stopCoopConnection(){
 function releaseCoopRoom(){
  const net=stopCoopConnection()??coopLobbyOverlay?.net;
  coopLobbyOverlay?.close();coopLobbyOverlay=null;
- closeCoopLineup?.();closeCoopLineup=null;
  return net;
 }
 function stopCoopMatch(){
