@@ -39,6 +39,7 @@
 .hhc-lobby .chip{padding:6px 12px;border-radius:999px;background:#fff;border:2px solid #e3c19a;font-size:15px}
 .hhc-lobby .p1{border-color:#e9b746}.hhc-lobby .p2{border-color:#53b99b}
 .hhc-lobby .panel{overflow:auto}
+.hhc-lobby .panel,.hhc-lobby .panel *{touch-action:pan-y}
 .hhc-lobby button.home,.hhc-home-dialog button{background:#fff7eb;border-color:#e0bb96}
 dialog.hhc-home-dialog{position:fixed;inset:0;margin:auto;width:min(365px,92vw);padding:24px;border:2px solid #d5a3b9;border-radius:15px;background:#fff3e8;box-shadow:0 4px #60433622}
 .hhc-home-dialog::backdrop{background:#2a193783}
@@ -53,10 +54,10 @@ dialog.hhc-home-dialog{position:fixed;inset:0;margin:auto;width:min(365px,92vw);
 .hhc-lineup .lineup-card img{display:block;width:42px;height:42px;margin:auto}
 .hhc-lineup .lineup-name,.hhc-lineup .lineup-role{display:block;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
 .hhc-lineup .lineup-role{font-size:12px;color:#78586d}
-.hhc-lineup button{min-height:36px;min-width:0;padding:4px 10px;font-size:14px;border-radius:10px}
+.hhc-lineup button{min-height:44px;min-width:0;padding:4px 10px;font-size:14px;border-radius:10px}
 .hhc-lineup .lineup-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .hhc-lineup label{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:700}
-.hhc-lineup select{font:inherit;color:inherit;max-width:215px;min-height:36px;background:white;border:1px solid #c698bd;border-radius:8px;padding:3px 6px}
+.hhc-lineup select{font:inherit;color:inherit;max-width:215px;min-height:44px;background:white;border:1px solid #c698bd;border-radius:8px;padding:3px 6px}
 .hhc-lineup .lineup-status{text-align:left}
 .hhc-lineup-dialog .panel{width:min(780px,96vw)}
 .hhc-badge{position:fixed;right:6px;bottom:6px;z-index:9998;font:700 11px/1 system-ui,sans-serif;padding:4px 8px;border-radius:999px;background:rgba(33,23,45,.72);color:#fff;pointer-events:none}

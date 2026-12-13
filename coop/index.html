@@ -7,6 +7,7 @@
 <style>
 *{box-sizing:border-box;touch-action:none}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#21172d}body{display:grid;place-items:center}canvas{display:block;user-select:none;-webkit-user-select:none}#rotate{display:none;position:fixed;inset:0;place-content:center;text-align:center;background:#fff1e9;color:#623753;font:bold 22px system-ui;z-index:2}#rotate span{font-size:52px} @media(orientation:portrait){#rotate{display:grid}}
 #update-notice{width:min(464px,92vw);max-height:94vh;overflow:auto;touch-action:pan-y;margin:auto;padding:19px 24px 18px;border:2px solid #e3b6ad;border-radius:21px;background:#fff7ee;color:#57374c;box-shadow:0 14px 45px #21172d9c;font:600 14px/1.45 "Noto Sans CJK JP",system-ui,sans-serif}
+#update-notice *{touch-action:pan-y}
 #update-notice::backdrop{background:#21172db0}
 #update-notice h1{margin:2px 0 11px;font-size:24px;line-height:1.3}
 #update-version{font-size:12px;font-weight:800;color:#92516f;letter-spacing:.08em}
@@ -75,13 +76,14 @@
 <div id="update-status" hidden><span role="status" aria-live="polite"></span><button type="button" hidden>今すぐ更新</button></div>
 <script>
 'use strict';
-const APP_VERSION="2026.12.13.3";
+const APP_VERSION="2026.12.14.1";
 const UPDATE_NOTES=[
  {text:'注文バランス調整（ボトル30秒上限・VIPダブル人数上限・歌舞伎町後半クーラー2台・中洲5〜6夜緩和）'},
  {text:'施設強化（受付ラウンジ・作り置きラック・シャンパンタワー・シャンパンクーラー）'},
  {text:'シャンパン特化の新ホスト 泡月シオン'},
  {text:'本日のチャレンジ3件と実績24個。達成するとコイン報酬を受け取れます。'},
- {text:'2人協力プレイの「ホスト編成」からメンバー選択・コイン雇用・オリジナルキャラのスカウト・育成をまとめて行えるように改善'}
+ {text:'2人協力プレイの「ホスト編成」からメンバー選択・コイン雇用・オリジナルキャラのスカウト・育成をまとめて行えるように改善'},
+ {text:'スマホでのタップを押しやすく改善（コール・観覧車ストップのラベルを押しても反応、お客様・注文・設備・ボタンの当たり判定を拡大）'}
 ];
 const HISTORY_CATEGORIES={
  feature:'✦ 新機能',
@@ -90,7 +92,10 @@ const HISTORY_CATEGORIES={
  fix:'✓ バグ修正'
 };
 const UPDATE_HISTORY=[
- {date:'2026-12-13',version:APP_VERSION,title:'協力プレイのホスト編成',notes:[
+ {date:'2026-12-14',version:APP_VERSION,title:'スマホのタップ操作改善',notes:[
+  ['ui',UPDATE_NOTES[5].text]
+ ]},
+ {date:'2026-12-13',version:'2026.12.13.3',title:'協力プレイのホスト編成',notes:[
   ['ui',UPDATE_NOTES[4].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.2',title:'本日のチャレンジ・実績・泡月シオン',notes:[
@@ -3813,7 +3818,24 @@ function txt(value,x,y,size=20,color=palette.ink,weight=700,align='left',maxWidt
  else g.fillText(value,x,y,maxWidth);
 }
 function grad(x,y,x2,y2,a,b){const v=g.createLinearGradient(x,y,x2,y2);v.addColorStop(0,a);v.addColorStop(1,b);return v;}
-function hit(id,x,y,w,h,fn,aliases=[]){hits.push({id,x,y,w,h,fn,aliases});}
+function hit(id,x,y,w,h,fn,aliases=[],fixture=false){
+ let touch;
+ if(state.screen==='play'){
+  const target=/^(?:hall-guest|guest|order|auto-host|help|table|lounge-host|tray)-/.test(id);
+  if(target||fixture){
+   const width=Math.max(w,82),height=Math.max(h,82);
+   touch={x:x-(width-w)/2,y:y-(height-h)/2,w:width,h:height};
+  }
+ }else if(state.screen==='coopSelect'&&/^coop-(?:lineup|facility|challenges|training|assist)$/.test(id)){
+  // The fourth stage row ends at y=508. Keep every footer control below it.
+  touch={x,y:Math.max(508,y-(64-h)/2),w,h:64};
+ }else if(id==='map-challenges'){
+  touch={x,y:55,w,h:64};
+ }else if(state.screen==='shop'&&/^(?:tab-|buy-|shop-(?:back|staff)$)/.test(id)&&h<64){
+  touch={x,y:y-(64-h)/2,w,h:64};
+ }
+ hits.push({id,x,y,w,h,fn,aliases,touch});
+}
 function card(x,y,w,h,fill=palette.cream,stroke='#e3c19a',r=19){
  box(x,y+4,w,h,'#60433622',null,r);box(x,y,w,h,fill,stroke,r);
 }
@@ -4554,7 +4576,7 @@ function map(){
  txt(ready?'最高記録  会計 '+best.served+'組  /  スコア '+best.score.toLocaleString():
   '第1〜'+(districtFinal(state.city)+1)+'夜で★1以上を取ると開放',250,646,17);
  button('endless-start','耐久営業を始める',711,594,202,72,ready?()=>startEndless(state.city):null,ready?'mint':'off',17);
- button('map-challenges','チャレンジ・実績',1011,78,230,37,()=>openChallenges('map'),'mint',20);
+ button('map-challenges','チャレンジ・実績',1011,80,230,35,()=>openChallenges('map'),'mint',20);
  button('map-title','タイトル',58,594,148,72,()=>screen('title'));
  button('map-staff','スタッフ',1095,594,126,72,()=>screen('staff'));
  button('map-shop','アップグレード',963,594,126,72,()=>{state.tab=0;screen('shop');},'pink',16);
@@ -5505,6 +5527,7 @@ function tableAction(s,t){
   }];
  return null;
 }
+const specialLabelOffset=(id,compactHit)=>({cork:compactHit?33:60,lemon:compactHit?32:50,call:30,'wheel-stop':29}[id]);
 function specialsArt(s,t){
  const {x,y,cork,call,wheel,corkBurst}=t;
  if(corkBurst&&s.elapsed-corkBurst.at<TUNE.corkBurst){
@@ -5519,12 +5542,12 @@ function specialsArt(s,t){
   icon('b',x,y-11,41);
   const band=s.owner.job?.quality==='warm'?TUNE.corkWarmWindow:TUNE.corkWindow;
   progressRing(x,y-15,24,cork.p,'#fff6d9',band);
-  darkLabel(x-64,y-(roomLayout().tableHit?33:60),128,23,cork.phase==='foam'?'泡を拭く':cork.phase==='retry'?'もう一度！':'緑帯で栓ポン',18);
+  darkLabel(x-64,y-specialLabelOffset('cork',roomLayout().tableHit),128,23,cork.phase==='foam'?'泡を拭く':cork.phase==='retry'?'もう一度！':'緑帯で栓ポン',18);
   if(cork.phase==='foam')for(let i=0;i<6;i++)ell(x-35+i*14,y+i%2*8,7,5,'#fff2da','#d7a171',1);
  }
  if(call?.phase==='offer'){
   const reason=s.callState.table!==null?'コール中':callCandidates(s).length<TUNE.callMinHosts?'担当ホストが使用中':'コール！';
-  box(x-86,y-30,172,32,reason==='コール！'?'#843f79':'#6b626c','#ffdaab',8);
+  box(x-86,y-specialLabelOffset('call'),172,32,reason==='コール！'?'#843f79':'#6b626c','#ffdaab',8);
   txt(reason,x,y-14,18,'#fff6e6',900,'center');
  }else if(call?.phase==='gathering')darkLabel(x-76,y-30,152,27,'コール集合中',18);
  if(wheel){
@@ -5538,10 +5561,10 @@ function specialsArt(s,t){
   if(wheel.phase==='done')darkLabel(x-49,y-28,98,25,'台を回収',18);
   else if(tableAction(s,t)?.[0]==='wheel-stop'){
    progressRing(wx,wy,34,(s.elapsed-wheel.at-TUNE.wheelRun+TUNE.wheelStopWindow)/TUNE.wheelStopWindow,'#fff6da',TUNE.wheelStopBand);
-   darkLabel(x-45,y-29,100,24,'ストップ！',18);
+   darkLabel(x-45,y-specialLabelOffset('wheel-stop'),100,24,'ストップ！',18);
   }
  }
- if(s.owner.job?.table===t&&s.owner.job?.step==='lemon')darkLabel(x-69,y-(roomLayout().tableHit?32:50),138,25,'レモンを置く',18);
+ if(s.owner.job?.table===t&&s.owner.job?.step==='lemon')darkLabel(x-69,y-specialLabelOffset('lemon',roomLayout().tableHit),138,25,'レモンを置く',18);
 }
 function stageHud(s){
  const combo=s.comboState,call=s.callState;
@@ -5557,7 +5580,7 @@ function userPatience(s,t){
  if(t.phase==='talk')return timeLeft(s,t)/s.cfg.talk;
  return 1;
 }
-function userTableDetails(s,t){
+function userTableDetails(s,t,action){
  const {x,y,guest:b}=t,{orderHit,tableHit}=roomLayout();
  const left=userPatience(s,t),urgent=left<.28;
  const active=b?.orders.filter(o=>o.status==='open')??[];
@@ -5568,6 +5591,7 @@ function userTableDetails(s,t){
  const phase={free:'空き卓',reserved:'ご案内中',hostWait:t.hostTarget?'ホスト移動中':'ホスト待ち',
   talk:nominated?'指名中 '+t.host.name:t.hosts.length<t.hostsNeeded?'ホスト追加':'接客中',checkout:'会計',dirty:'片付け'}[t.phase];
  const [,oy,ow,oh]=translated(orderHit,x,y);
+ const orderTop=action?Math.min(oy,y-specialLabelOffset(action[0],tableHit)-oh):oy;
  if(active.length){
   const start=x-active.length*ow/2;
   active.forEach((o,i)=>{
@@ -5579,7 +5603,7 @@ function userTableDetails(s,t){
    txt(sourceNames[o.key],xx+ow/2,oy+26,12,palette.ink,900,'center',ow-9);
    const mark={wait:'○',prep:'…',ready:'✓'}[orderState(s,t,o)];
    if(mark)txt(mark,xx+ow/2+15,oy+12,14,palette.ink,900,'center');
-   hit('order-'+t.id+'-'+b.orders.indexOf(o),xx,oy,ow,oh,()=>{
+   hit('order-'+t.id+'-'+b.orders.indexOf(o),xx,orderTop,ow,oh,()=>{
     s.orderSelection={table:t.id,guest:b.id,index:b.orders.indexOf(o)};
    });
   });
@@ -5759,7 +5783,7 @@ function tableArt(s,t){
    }
   }
  }
- const {compact,tableHit}=roomLayout();
+ const {compact,tableHit}=roomLayout(),action=tableAction(s,t);
  booth(x,y,vip?{...theme,trim:'#dda94f'}:theme,tableHit?.94:.74);
  for(const h of t.hosts)if(h.state==='talk')drawHost(s,h,true);
  if(t.help?.host.state==='helpSeated')drawHost(s,t.help.host,true);
@@ -5779,12 +5803,11 @@ function tableArt(s,t){
   }
  }
  lowTable(x,y,theme,tableHit?.88:.74);
- if(tableHit)userTableDetails(s,t);
+ if(tableHit)userTableDetails(s,t,action);
  if(b?.hime&&phase!=='reserved'&&!tableHit){
   box(x+(compact?-54:3),y-12,109,22,'#ffe299','#a76532',7,2);
   txt('姫 '+b.name,x+(compact?0:57),y-1,19,'#573542',900,'center',99);
  }
- specialsArt(s,t);
  if(t.waitingHost&&!tableHit){
   const label=t.help?.until!==undefined?'ヘルプ中 '+Math.ceil(t.help.until-s.elapsed)+'秒':
    t.help?'ヘルプ移動中':t.hostTarget?'ホスト移動中':'ホストを呼んで';
@@ -5806,7 +5829,7 @@ function tableArt(s,t){
   txt(label,x,rowY+16,18,palette.ink,850,'center');
  }
  if(!tableHit&&occupied&&t.hostsNeeded>1&&seatedCount(t)<t.hostsNeeded)darkLabel(x-71,y-46,142,24,'ホスト '+seatedCount(t)+' / '+t.hostsNeeded,18);
- if(occupied){
+ if(occupied&&!action){
   for(const h of t.hosts){
    if(h.state!=='talk'||h.stage==='sober')continue;
    const color=drunkColors[h.stage];
@@ -5824,21 +5847,23 @@ function tableArt(s,t){
  const preview=s.hosts.find(h=>h.auto?.target===id&&h.auto.state==='preview');
  if(preview)badge('↓',x-72,y-24,'#177664',13);
  if(t.pending)badge('✓',x+72,y-11,'#569985',10);
+ specialsArt(s,t);
  const care=occupied&&t.host.stage==='collapsed'&&!careJob(s,t.host);
  const [hitX,hitY,hitW,hitH]=tableHit?translated(tableHit,x,y):
   [compact?x-78:Math.max(318,x-118),y-29,x+(compact?78:122)-(compact?x-78:Math.max(318,x-118)),87];
- let left=hitX,right=hitX+hitW;
- const action=tableAction(s,t);
- if(care&&!action){
+ if(action){
+  // Dedicated timing actions own the table, including the label. Care resumes
+  // when that action ends. Order bubbles above the label remain selectable.
+  const [id,fn]=action;
+  const top=Math.min(hitY,y-specialLabelOffset(id,tableHit));
+  hit(id+'-'+t.id,hitX,top,hitW,hitY+hitH-top,fn);
+  return;
+ }
+ let left=hitX;
+ if(care){
   hit('host-'+t.host.id,left,hitY,72,hitH,()=>careTap(s,t.host));left+=72;
  }
- if(action){
-  const [id,fn]=action;
-  const full=id==='cork'||id==='lemon';
-  const width=full?right-left:Math.min(84,right-left-72);
-  hit(id+'-'+t.id,right-width,hitY,width,hitH,fn);right-=width;
- }
- const bounds=phase==='free'&&roomLayout().emptyHit?translated(roomLayout().emptyHit,x,y):[left,hitY,right-left,hitH];
+ const bounds=phase==='free'&&roomLayout().emptyHit?translated(roomLayout().emptyHit,x,y):[left,hitY,hitX+hitW-left,hitH];
  if(bounds[2]>0)hit('table-'+id,...bounds,()=>tableTap(s,t));
 }
 const bottleColors={b:'#386d58',u:'#c68b4b',q:'#d7f1e9',c:'#477659',w:'#873650',y:'#c38340',h:'#a7455c',x:'#92abb8'};
@@ -6015,7 +6040,7 @@ function drawFixture(s,id,[x,y,w,h],sections,active=false,interactive=true){
     txt(label,cx,y+70,13,'#ffdfa7',850,'center',w-10);
     txt(title,cx,y+56,14,'#fffaf3',850,'center',w-10);
    }
-   if(action)hit(id,x,y,w,h,action);
+   if(action)hit(id,x,y,w,h,action,[],true);
   }else button(id,label,x,y,w,h,action,id==='rack-discard-mode'?'light':'purple',16);
   return;
  }
@@ -6113,7 +6138,7 @@ function drawFixture(s,id,[x,y,w,h],sections,active=false,interactive=true){
   badge('↓',x+w-11,y+12,'#966131',9);
  }
  const aliases=[id,...(fixture.aliases??[])];
- hit(hitId,x,y,w,h,action,aliases.filter(alias=>alias!==hitId));
+ hit(hitId,x,y,w,h,action,aliases.filter(alias=>alias!==hitId),true);
 }
 const ingredientIcon=({key})=>key;
 function barArt(s){
@@ -6710,23 +6735,35 @@ canvas.addEventListener('wheel',event=>{
  event.preventDefault();
  scrollStar3(Math.sign(event.deltaY));
 },{passive:false});
+const canvasPoint=event=>{
+ const r=canvas.getBoundingClientRect();
+ return [(event.clientX-r.left)*W/r.width,(event.clientY-r.top)*H/r.height];
+};
+function star3Movement(event){
+ if(star3Touch?.pointer!==event.pointerId)return;
+ const dy=star3Touch.y-event.clientY;
+ if(Math.abs(dy)>Math.abs(star3Touch.dy))star3Touch.dy=dy;
+}
+canvas.addEventListener('pointermove',star3Movement);
 canvas.addEventListener('pointerup',event=>{
- if(star3Touch===null)return;
- const start=star3Touch;star3Touch=null;
+ if(star3Touch?.pointer!==event.pointerId)return;
+ star3Movement(event);
+ const {dy,id}=star3Touch;star3Touch=null;
  if(state.screen!=='star3Rewards')return;
- const dy=start-event.clientY;
- if(Math.abs(dy)>12)scrollStar3(Math.sign(dy)*Math.ceil(Math.abs(dy)/40));
- else{
-  const r=canvas.getBoundingClientRect();
-  tapInput((event.clientX-r.left)*W/r.width,(event.clientY-r.top)*H/r.height);
- }
+ if(Math.abs(dy)>24)scrollStar3(Math.sign(dy)*Math.ceil(Math.abs(dy)/40));
+ else if(id)tap(...canvasPoint(event),true,id);
 });
-canvas.addEventListener('pointercancel',()=>{star3Touch=null;});
+canvas.addEventListener('pointercancel',event=>{
+ if(star3Touch?.pointer===event.pointerId)star3Touch=null;
+});
 canvas.addEventListener('pointerdown',event=>{
  event.preventDefault();
- if(event.isPrimary===false||event.button!==0)return;
+ if(event.isPrimary===false||event.button!==0||portrait.matches)return;
  if(event.pointerType==='touch'&&state.screen==='star3Rewards'){
-  star3Touch=event.clientY;canvas.setPointerCapture(event.pointerId);return;
+  draw();
+  const id=hitAt(...canvasPoint(event))?.id;
+  star3Touch={pointer:event.pointerId,y:event.clientY,dy:0,id};
+  canvas.setPointerCapture(event.pointerId);return;
  }
  if(!gesture){
   gesture=true;
@@ -6734,28 +6771,53 @@ canvas.addEventListener('pointerdown',event=>{
   try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio)audio=new Audio();}catch{}
  }
  if(audio?.state==='suspended')audio.resume().catch(()=>{});
- if(portrait.matches)return;
- const r=canvas.getBoundingClientRect(),x=(event.clientX-r.left)*W/r.width,y=(event.clientY-r.top)*H/r.height;
- tapInput(x,y);
+ tapInput(...canvasPoint(event));
 });
 const progressControl=id=>/^(?:buy-|guide-(?:skip|next)$|tut-(?:skip|next)$|training-(?:buy|auto)$|roster-(?:confirm-yes|done)$|sound$|transfer-apply$|backup-restore$)/.test(id);
 function tapInput(x,y){return tap(x,y,true);}
-function tap(x,y,lockProgress=false){
+const containsPoint=({x,y,w,h},px,py)=>px>=x&&px<x+w&&py>=y&&py<y+h;
+const timingHit=id=>/^(?:cork|lemon|call|wheel-stop)-/.test(id);
+function hitAt(x,y){
+ const live=state.screen==='play'&&!state.paused&&!coopGuestPaused;
+ let direct,padded,near,paddedDistance=Infinity,nearDistance=Infinity;
+ for(let i=hits.length-1;i>=0;i--){
+  const area=hits[i],bounds=area.touch;
+  if(containsPoint(area,x,y)){
+   direct??=area;
+   if(!live||direct.id==='pause')return direct;
+   if(timingHit(area.id))return area;
+   continue;
+  }
+  if(direct)continue;
+  if(!bounds)continue;
+  const centerDistance=(x-area.x-area.w/2)**2+(y-area.y-area.h/2)**2;
+  if(containsPoint(bounds,x,y)){
+   if(centerDistance<paddedDistance){padded=area;paddedDistance=centerDistance;}
+  }else if(live){
+   const edgeDistance=(x-clamp(x,area.x,area.x+area.w))**2+(y-clamp(y,area.y,area.y+area.h))**2;
+   if(edgeDistance<=22**2&&centerDistance<nearDistance){near=area;nearDistance=centerDistance;}
+  }
+ }
+ // The pause button and timing actions take priority among direct hits. Other
+ // direct hits retain draw order. Touch padding and nearby targets use
+ // the nearest original center, with draw order breaking an exact tie.
+ return direct??padded??near;
+}
+function tap(x,y,lockProgress=false,expectedId){
  if(coopMode&&(coopGoingHome||coopHomeDialog))return false;
  state.orientationPaused=portrait.matches;
  if(state.orientationPaused)return false;
  draw();
- for(let i=hits.length-1;i>=0;i--){
-  const a=hits[i];
-  if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h){
-   if(coopIsGuest()&&state.screen==='play'&&!state.paused&&!coopGuestPaused&&a.id!=='pause'){
-    coopSession.input({type:'tap',id:a.id,round:coopRound});
-   }else if(lockProgress&&!coopIsGuest()&&progressControl(a.id)){
-    const view=state.screen;
-    void withProgressLock(()=>{if(state.screen===view)tap(x,y);});
-   }else a.fn();
-   return true;
-  }
+ const a=hitAt(x,y);
+ if(expectedId!==undefined&&a?.id!==expectedId)return false;
+ if(a){
+  if(coopIsGuest()&&state.screen==='play'&&!state.paused&&!coopGuestPaused&&a.id!=='pause'){
+   coopSession.input({type:'tap',id:a.id,round:coopRound});
+  }else if(lockProgress&&!coopIsGuest()&&progressControl(a.id)){
+   const view=state.screen;
+   void withProgressLock(()=>{if(state.screen===view)tap(x,y,false,a.id);});
+  }else a.fn();
+  return true;
  }
  if(state.screen==='title'&&!readRun()){screen('map');return true;}
  if(state.screen==='play'&&!state.paused&&!coopIsGuest())notify(state.shift,'お客様・空き卓・バーなどをタップしてください');
@@ -6771,7 +6833,7 @@ window.HHC={stageCount:STAGES,cityCount:CITY_COUNT,state,rosters,pool,views,getO
  },getHitAreas(withOrderHints=false){
   if(portrait.matches)return [];
   draw();
-  const areas=hits.map(({id,x,y,w,h,aliases})=>({id,x,y,w,h,aliases}));
+  const areas=hits.map(({id,x,y,w,h,aliases,touch})=>({id,x,y,w,h,aliases,...(touch?{touch:{...touch}}:{})}));
   const s=state.shift;
   if(!withOrderHints||state.screen!=='play'||!s)return areas;
   const find=id=>areas.find(a=>a.id===id||a.aliases.includes(id));
