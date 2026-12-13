@@ -6,12 +6,13 @@
 <title>ハッピーホストクラブ</title>
 <style>
 *{box-sizing:border-box;touch-action:none}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#21172d}body{display:grid;place-items:center}canvas{display:block;user-select:none;-webkit-user-select:none}#rotate{display:none;position:fixed;inset:0;place-content:center;text-align:center;background:#fff1e9;color:#623753;font:bold 22px system-ui;z-index:2}#rotate span{font-size:52px} @media(orientation:portrait){#rotate{display:grid}}
-#update-notice{width:min(464px,92vw);max-height:94vh;overflow:auto;touch-action:pan-y;margin:auto;padding:19px 24px 18px;border:2px solid #e3b6ad;border-radius:21px;background:#fff7ee;color:#57374c;box-shadow:0 14px 45px #21172d9c;font:600 14px/1.45 "Noto Sans CJK JP",system-ui,sans-serif}
+#update-notice{width:min(464px,92vw);max-height:94dvh;overflow:hidden;margin:auto;padding:19px 24px 18px;border:2px solid #e3b6ad;border-radius:21px;background:#fff7ee;color:#57374c;box-shadow:0 14px 45px #21172d9c;font:600 14px/1.45 "Noto Sans CJK JP",system-ui,sans-serif}
+#update-notice[open]{display:flex;flex-direction:column}
 #update-notice *{touch-action:pan-y}
 #update-notice::backdrop{background:#21172db0}
 #update-notice h1{margin:2px 0 11px;font-size:24px;line-height:1.3}
 #update-version{font-size:12px;font-weight:800;color:#92516f;letter-spacing:.08em}
-#update-notes{list-style:none;margin:0 0 13px;padding:0;display:grid;gap:6px}
+#update-notes{list-style:none;margin:0 0 13px;padding:0;display:grid;gap:6px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#b57593 #f6e7e5}
 #update-notes li{padding:6px 10px;border-radius:8px;background:#f8e8e8}
 #update-notes li::before{content:"◆";color:#a44b70;margin-right:8px;font-size:10px}
 .update-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
@@ -58,7 +59,7 @@
 <dialog id="update-notice" aria-labelledby="update-heading">
  <div id="update-version"></div>
  <h1 id="update-heading">アップデートのお知らせ</h1>
- <ul id="update-notes"></ul>
+ <ul id="update-notes" tabindex="0"></ul>
  <div class="update-actions">
   <button class="update-button" id="update-history-link" type="button">過去のアップデート一覧を見る</button>
   <button class="update-button" id="update-close" type="button" autofocus>閉じる</button>
@@ -76,8 +77,9 @@
 <div id="update-status" hidden><span role="status" aria-live="polite"></span><button type="button" hidden>今すぐ更新</button></div>
 <script>
 'use strict';
-const APP_VERSION="2026.12.14.2";
+const APP_VERSION="2026.12.14.3";
 const UPDATE_NOTES=[
+ {text:'姫図鑑を追加。来店した姫のタイプを記録し、なじみ度が上がるとチップボーナスとコイン報酬。'},
  {text:'注文バランス調整（ボトル30秒上限・VIPダブル人数上限・歌舞伎町後半クーラー2台・中洲5〜6夜緩和）'},
  {text:'施設強化（受付ラウンジ・作り置きラック・シャンパンタワー・シャンパンクーラー）'},
  {text:'シャンパン特化の新ホスト 泡月シオン'},
@@ -95,20 +97,21 @@ const HISTORY_CATEGORIES={
  fix:'✓ バグ修正'
 };
 const UPDATE_HISTORY=[
- {date:'2026-12-14',version:APP_VERSION,title:'提供で★1クリア・注文バランス調整',notes:[
-  ['feature',UPDATE_NOTES[6].text],['balance',UPDATE_NOTES[7].text],['fix',UPDATE_NOTES[8].text]
+ {date:'2026-12-14',version:APP_VERSION,title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[0].text]]},
+ {date:'2026-12-14',version:'2026.12.14.2',title:'提供で★1クリア・注文バランス調整',notes:[
+  ['feature',UPDATE_NOTES[7].text],['balance',UPDATE_NOTES[8].text],['fix',UPDATE_NOTES[9].text]
  ]},
  {date:'2026-12-14',version:'2026.12.14.1',title:'スマホのタップ操作改善',notes:[
-  ['ui',UPDATE_NOTES[5].text]
+  ['ui',UPDATE_NOTES[6].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.3',title:'協力プレイのホスト編成',notes:[
-  ['ui',UPDATE_NOTES[4].text]
+  ['ui',UPDATE_NOTES[5].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.2',title:'本日のチャレンジ・実績・泡月シオン',notes:[
+  ['feature',UPDATE_NOTES[4].text],
   ['feature',UPDATE_NOTES[3].text],
   ['feature',UPDATE_NOTES[2].text],
-  ['feature',UPDATE_NOTES[1].text],
-  ['balance',UPDATE_NOTES[0].text]
+  ['balance',UPDATE_NOTES[1].text]
  ]},
  {date:'2026-12-12',version:'2026.12.12.1',title:'ホスト育成・★3報酬・補助アイテム',notes:[
   ['feature','上位ホストの固有自動能力（ロール特化・Lv1〜3）。自動着席・自動ヘルプ・お酒の自動持参・ワンオペ。山本裕典は従来仕様のまま'],
@@ -1122,6 +1125,24 @@ function readSave(storageKey){
   return storageKey===key?JSON.parse(raw):safeJSON(raw);
  }catch{return null;}
 }
+const himeDexEntries=[
+ {id:'yui',name:'結衣',bio:'「ありがとう、また来るね♪」',order:'その夜の定番ドリンク',tag:'親しみやすい'},
+ {id:'anri',name:'杏莉',bio:'「すごく楽しかった！」',order:'その夜の定番ドリンク',tag:'明るい'},
+ {id:'saho',name:'紗帆',bio:'「今日は来てよかったわ」',order:'その夜の定番ドリンク',tag:'落ち着き'},
+ {id:'minagi',name:'美凪',bio:'「またお話ししたいな」',order:'その夜の定番ドリンク',tag:'おしゃべり'},
+ {id:'ruka',name:'瑠花',bio:'「ごちそうさま、またね！」',order:'その夜の定番ドリンク',tag:'気さく'},
+ {id:'suzuha',name:'鈴葉',bio:'「素敵な夜をありがとう」',order:'その夜の定番ドリンク',tag:'上品'},
+ {id:'nao',name:'菜緒',bio:'「また会いに来るね♪」',order:'その夜の定番ドリンク',tag:'人なつっこい'},
+ {id:'vip',name:'VIP姫',bio:'ゴールドの飾りが目印の特別なお客様。',order:'ボトルを含む複数注文',tag:'せっかち'},
+ {id:'group',name:'団体の姫',bio:'仲間と同時に来店して受付がにぎわいます。',order:'各卓でその夜の定番ドリンク',tag:'にぎやか'}
+];
+const familiarityThresholds=[1,3,6,10,15];
+const familiarityLevel=visits=>familiarityThresholds.filter(target=>visits>=target).length;
+const familiarityTip=level=>level>=2?level*2:0;
+function loadHimeDex(data){
+ return Object.fromEntries(himeDexEntries.filter(({id})=>Object.hasOwn(data??{},id))
+  .map(({id})=>[id,int(data[id],1e9)]));
+}
 function load(data=readSave(key)){
  const levels=(source,items)=>({...source,...Object.fromEntries(items.map(([id,,cost])=>[id,int(source?.[id],cost.length)]))});
  const legacyDistricts=Array.from({length:CITY_COUNT},(_,i)=>data?.legacyDistricts?.[i]===true||
@@ -1129,7 +1150,7 @@ function load(data=readSave(key)){
  const legacyEndless=Array.from({length:CITY_COUNT},(_,i)=>data?.legacyEndless?.[i]===true||
   (Array.isArray(data?.clear?.[i])&&data.clear[i].length===LEGACY_STAGES&&data.clear[i].every(stars=>stars>=1)));
  const save={...data,legacyDistricts,legacyEndless,coins:int(data?.coins,1e9),himeSeen:data?.himeSeen===true,tutorialSeen:data?.tutorialSeen===true,drinkTips:{...data?.drinkTips,hotPour:data?.drinkTips?.hotPour??data?.drinkTips?.w,shake:data?.drinkTips?.shake??data?.drinkTips?.k},keys:int(data?.keys,9),sound:data?.sound!==false,
- seenGuides:{...data?.seenGuides},
+ seenGuides:{...data?.seenGuides},himeDex:loadHimeDex(data?.himeDex),
  clear:Array.from({length:CITY_COUNT},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.clear?.[i]?.[j],3))),
  fails:Array.from({length:CITY_COUNT},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.fails?.[i]?.[j],1e6))),
  endless:Array.from({length:CITY_COUNT},(_,i)=>({...data?.endless?.[i],served:int(data?.endless?.[i]?.served,1e9),score:int(data?.endless?.[i]?.score,1e9)})),
@@ -1943,6 +1964,41 @@ function firstDrink(c,i){
  return menu[(i+c.depth)%menu.length];
 }
 const guestLook=(cfg,id)=>cast[(id+cfg.city*2+cfg.stage)%cast.length];
+const tracksHimeDex=s=>!coopMode&&!s.cfg.endless;
+function himeDexId(s,b){
+ if(b.hime)return 'vip';
+ if(b.group)return 'group';
+ return himeDexEntries[cast.indexOf(guestLook(s.cfg,b.id))]?.id;
+}
+function noteHimeArrival(s,b){
+ if(!tracksHimeDex(s))return;
+ const id=himeDexId(s,b);
+ s.himeVisits??={};
+ if(Object.hasOwn(s.himeVisits,id))return;
+ s.himeVisits[id]=0;
+ if(!Object.hasOwn(state.save.himeDex,id))
+  s.newHime={id,until:s.elapsed+2.5};
+}
+function noteHimeCheckout(s,b,coins){
+ if(!tracksHimeDex(s))return;
+ const id=himeDexId(s,b);
+ if(!id)return;
+ s.himeVisits??={};
+ s.himeVisits[id]=(s.himeVisits[id]??0)+1;
+ const level=familiarityLevel(state.save.himeDex[id]??0);
+ s.himeTips=(s.himeTips??0)+Math.floor(coins*familiarityTip(level)/100);
+}
+function recordHimeShift(s){
+ let levels=0,reward=0;
+ if(tracksHimeDex(s))for(const [id,visits] of Object.entries(s.himeVisits??{})){
+  const previous=state.save.himeDex[id]??0;
+  state.save.himeDex[id]=int(previous+visits,1e9);
+  const gained=familiarityLevel(state.save.himeDex[id])-familiarityLevel(previous);
+  levels+=gained;
+  reward+=gained*50;
+ }
+ return {levels,reward,tips:s.himeTips??0};
+}
 const himeLook=look=>({...look,dress:'#ad327c',trim:'#ffe3a0'});
 const waveOffset=(cfg,i)=>{
  const [every,first,second=first]=cfg.wave?[cfg.snow?4:6,cfg.wave]:cfg.depth?[6,2,2]:TUNE.waves[cfg.rank]??[1,1];
@@ -2140,6 +2196,7 @@ function arrive(s){
  else s.preview=null;
  if(!roomLayout().wait&&s.waiting.length>=waitingLimit){loseGuest(s);return;}
  s.waiting.push(b);
+ noteHimeArrival(s,b);
 }
 function loseGuest(s){
  s.lost++;s.stats.lost++;notify(s,'お客様がお帰りになりました');
@@ -3412,6 +3469,7 @@ function complete(s,j){
  const satisfaction=clamp(b.satisfaction+4*s.upgrades.host.bonus,0,100);
  const coins=Math.round((45+(b.towerSales||0)+Math.round(satisfaction*.45)+3*s.upgrades.host.bonus)*tierStats[h.tier].salesMult);
  s.served++;s.sales+=coins;s.satisfied+=satisfaction;
+ noteHimeCheckout(s,b,coins);
  const gold=s.cfg.satisfaction??TUNE.stars[Math.floor(s.cfg.rank/8)];
  const tier=b.orders.some(o=>o.status==='missed')?'bad':satisfaction>=gold?'great':
   satisfaction<gold-4?'bad':'normal';
@@ -3593,7 +3651,8 @@ function finishShift(){
   else if(delivered>=c.serveGoal)stars=1;
  }
  if(c.easy)stars=Math.min(stars,TUNE.easyStars);
- const payout=coopMode&&!c.endless&&!stars?0:score+stars*25;
+ const familiarity=recordHimeShift(s);
+ const payout=coopMode&&!c.endless&&!stars?0:score+stars*25+familiarity.reward+familiarity.tips;
  let firstStar3=!c.endless&&stars===3&&state.save.clear[c.city][c.stage]!==3;
  let newRecord=false,saved=true;
  const recordChallenges=!challengeReadOnly()&&Boolean(delivered||s.served||s.stats.maxCombo||s.stats.calls||s.stats.vipSatisfied);
@@ -3629,7 +3688,7 @@ function finishShift(){
  if(!previewMode&&!coopMode){state.save.coins=int(state.save.coins+payout,1e9);saved=store();}
  const unlocked=next.find(pair=>stageOpen(...pair))??null;
  if(unlocked){state.justUnlocked=unlocked;state.unlockShownUntil=null;}
- state.result={assistUsed:!!s.assist?.used,endless:c.endless,served:s.served,servedItems:delivered,serveGoal:c.serveGoal,score,stars,payout,newRecord,unlocked,...(coopMode?{saved}:{})};
+ state.result={assistUsed:!!s.assist?.used,endless:c.endless,served:s.served,servedItems:delivered,serveGoal:c.serveGoal,score,stars,payout,familiarity,newRecord,unlocked,...(coopMode?{saved}:{})};
  screen('result');
  if(saved&&recordChallenges)notifyChallengeChanges(before,state.save,day);
  if(firstStar3&&saved&&!star3ReadOnly()){
@@ -3954,7 +4013,7 @@ function hit(id,x,y,w,h,fn,aliases=[],fixture=false){
  }else if(state.screen==='coopSelect'&&/^coop-(?:lineup|facility|challenges|training|assist)$/.test(id)){
   // The fourth stage row ends at y=508. Keep every footer control below it.
   touch={x,y:Math.max(508,y-(64-h)/2),w,h:64};
- }else if(id==='map-challenges'){
+ }else if(id==='map-challenges'||id==='map-hime-dex'){
   touch={x,y:55,w,h:64};
  }else if(state.screen==='shop'&&/^(?:tab-|buy-|shop-(?:back|staff)$)/.test(id)&&h<64){
   touch={x,y:y-(64-h)/2,w,h:64};
@@ -4479,6 +4538,7 @@ function title(){
  },'mint',24);
  rewardButton('title-star3',842,27,'title');
  button('title-challenges','チャレンジ・実績',322,608,210,72,()=>openChallenges('title'),'mint',19);
+ button('title-hime-dex','姫図鑑',542,608,124,72,()=>openHimeDex('title'),'purple',23);
  button('title-facility','施設強化',924,608,119,72,()=>openFacility('title'),'purple',20);
  button('title-manual','説明書',393,27,152,72,()=>openManual(),'purple',24);
  button('title-roster','ホスト編成',203,27,172,72,()=>openRoster('title'),'mint');
@@ -4653,6 +4713,49 @@ function challenges(){
  }
 }
 
+const himeDexPageSize=4;
+function openHimeDex(back){
+ state.himeDexUi={back,offset:0};
+ screen('himeDex');
+}
+function scrollHimeDex(delta){
+ const ui=state.himeDexUi;
+ ui.offset=clamp(ui.offset+delta,0,himeDexEntries.length-himeDexPageSize);
+}
+function himeDex(){
+ backdrop();
+ const ui=state.himeDexUi,dex=state.save.himeDex;
+ card(39,18,1202,674,'#fff7ed','#d6ad9b',23);
+ txt('姫図鑑',66,61,37,palette.ink,900);
+ txt('発見 '+Object.keys(dex).length+' / '+himeDexEntries.length,1207,64,25,palette.quiet,850,'right');
+ himeDexEntries.slice(ui.offset,ui.offset+himeDexPageSize).forEach((entry,i)=>{
+  const y=105+i*119,index=ui.offset+i,seen=Object.hasOwn(dex,entry.id);
+  card(65,y,1150,107,seen?'#fffdf7':'#eee6e6',seen?'#e4ccbd':'#dacaca',16);
+  const look=cast[index]??(entry.id==='vip'?himeLook(cast[0]):cast[4]);
+  g.save();g.beginPath();g.rect(82,y+7,76,94);g.clip();
+  if(!seen)g.filter='brightness(0) invert(40%)';
+  person(120,y+98,look,{scale:.84});
+  g.restore();
+  txt(seen?entry.name:'？？？',173,y+27,27,palette.ink,900);
+  if(!seen){
+   txt('まだ出会っていません',173,y+68,23,palette.quiet,800);
+   return;
+  }
+  const visits=dex[entry.id],level=familiarityLevel(visits);
+  txt(entry.tag,365,y+27,21,'#845379',850,'left',230);
+  txt(entry.bio,173,y+56,20,palette.ink,750,'left',550);
+  txt('注文傾向　'+entry.order,173,y+82,19,palette.quiet,850,'left',550);
+  txt('Lv'+level+'　来店 '+visits.toLocaleString()+'回',748,y+27,24,palette.ink,900,'left',440);
+  txt(level===5?'最高Lv':('次のLvまで あと'+(familiarityThresholds[level]-visits)+'回'),
+   748,y+57,20,palette.quiet,800);
+  txt('会計チップ ＋'+familiarityTip(level)+'%',748,y+82,20,'#845379',850);
+ });
+ const last=himeDexEntries.length-himeDexPageSize;
+ button('hime-dex-back','戻る',66,604,168,62,()=>screen(ui.back),'light',23);
+ button('hime-dex-prev','上へ',748,604,124,62,ui.offset?()=>scrollHimeDex(-himeDexPageSize):null,ui.offset?'light':'off',22);
+ txt((ui.offset+1)+'〜'+(ui.offset+himeDexPageSize)+' / '+himeDexEntries.length,949,635,22,palette.quiet,850,'center');
+ button('hime-dex-next','下へ',1025,604,124,62,ui.offset<last?()=>scrollHimeDex(himeDexPageSize):null,ui.offset<last?'light':'off',22);
+}
 function map(){
  backdrop();heading(districtLabel(state.city),'ステージマップ');
  rewardButton('map-star3',725,26,'map');
@@ -4701,7 +4804,8 @@ function map(){
  txt(ready?'最高記録  会計 '+best.served+'組  /  スコア '+best.score.toLocaleString():
   '第1〜'+(districtFinal(state.city)+1)+'夜で★1以上を取ると開放',250,646,17);
  button('endless-start','耐久営業を始める',711,594,202,72,ready?()=>startEndless(state.city):null,ready?'mint':'off',17);
- button('map-challenges','チャレンジ・実績',1011,80,230,35,()=>openChallenges('map'),'mint',20);
+ button('map-hime-dex','姫図鑑',1011,80,91,35,()=>openHimeDex('map'),'purple',20);
+ button('map-challenges','チャレンジ・実績',1110,80,131,35,()=>openChallenges('map'),'mint',15);
  button('map-title','タイトル',58,594,148,72,()=>screen('title'));
  button('map-staff','スタッフ',1095,594,126,72,()=>screen('staff'));
  button('map-shop','アップグレード',963,594,126,72,()=>{state.tab=0;screen('shop');},'pink',16);
@@ -4997,6 +5101,11 @@ const operationGuides=[
   '30秒間に来店するお客様のボトル注文は最大4本。',
   '後半はVIPダブルボトルを注文する姫の人数に上限がある。',
   '歌舞伎町の第13〜20夜はクーラー2台。中洲の第5・6夜は追加注文が少なめ。']},
+ {id:'himeDex',title:'姫図鑑となじみ度',open:()=>false,art:()=>person(285,425,cast[0],{scale:2}),steps:[
+  'ホーム・マップの「姫図鑑」で出会った姫を確認。',
+  '通常営業の終了時、会計した姫の来店回数を集計。',
+  '1 / 3 / 6 / 10 / 15回でLvアップ。各Lvで50コイン。',
+  'Lv2から会計チップ＋2％×Lv。獲得コインに加算。']},
  {id:'updates',title:'お知らせと自動更新',open:()=>false,art:()=>icon('bell',285,380,98),steps:[
   '「お知らせ」で今回の更新を確認。',
   '「アプデ一覧」で過去の更新を確認。',
@@ -5162,6 +5271,7 @@ function tutorial(){
  }
  txt(a,592,297,23);txt(b,592,352,23);
  if(i===1)txt('★1の目標は注文品の提供点数です。',592,395,19);
+ if(i===2)txt('会計した姫の来店回数は営業後に姫図鑑へ。',592,395,19);
  if(i===0){
   txt('ホストは自分で卓まで歩きます。',592,387,19);
   txt('先にホストを選んだ場合は、お客様が着席してから出発します。',592,412,17);
@@ -5184,6 +5294,10 @@ function result(){
  if(!r.endless)txt(serveProgress(s,r.servedItems,r.serveGoal),331,330,27,palette.ink,900,'center');
  txt('会計 '+r.served+' 組',331,r.endless?352:373,22,palette.ink,900,'center');
  txt('平均満足度 '+Math.round(r.served?s.satisfied/r.served:0)+'　　お帰り '+s.lost+' 組',331,405,19,palette.quiet,800,'center');
+ const familiarity=r.familiarity;
+ if(familiarity?.levels)txt('なじみ度アップ　＋'+familiarity.levels+' Lv　＋'+familiarity.reward+'コイン',
+  331,439,21,'#845379',900,'center',505);
+ if(familiarity?.tips)txt('常連チップ　＋'+familiarity.tips+'コイン',331,467,19,palette.quiet,850,'center');
  if(r.assistUsed)darkLabel(234,515,194,29,'アイテム使用',20);
  if(r.unlocked)txt('「'+districts[r.unlocked[0]].stages[r.unlocked[1]]+'」が開放されました',331,495,21,'#70406c',900,'center');
  txt('売上',927,192,21,palette.quiet,850,'center');coinAmount(s.sales,927,233);
@@ -6562,6 +6676,14 @@ function arrivalForecast(s){
   return '次：'+p.guest+'　'+(p.orders??[p.key]).map(key=>sourceNames[key]).join('・');
  return '来店予告 '+(p.wave>1?p.wave+'組':names[p.key]);
 }
+function drawNewHime(s,x,y,width){
+ if(!(s.newHime?.until>s.elapsed))return false;
+ const entry=himeDexEntries.find(({id})=>id===s.newHime.id);
+ if(!entry)return false;
+ box(x,y,width,24,'#ffdc9c',null,9);
+ txt('NEW 姫　'+entry.name,x+width/2,y+12,18,'#5c3b55',900,'center',width-16);
+ return true;
+}
 function userPlay(s){
  const {zones,action}=roomLayout(),{cfg:c}=s;
  userFloor(c.city);
@@ -6628,7 +6750,7 @@ function userPlay(s){
  const notice=s.trayNotice?.until>s.elapsed?[s.trayNotice.text,s.trayNotice.detail].filter(Boolean).join('　'):null;
  const message=(s.notice?.until>s.elapsed?s.notice.text:null)??s.intro?.text??notice;
  txt(c.endless?'会計 '+s.served+'組':serveProgress(s),18,55,18,'#fff5e5',850);
- if(message)txt(message,179,55,18,'#fff5e5',850,'left',s.preview||s.assist?.passive?240:485);
+ if(!drawNewHime(s,179,43,230)&&message)txt(message,179,55,18,'#fff5e5',850,'left',s.preview||s.assist?.passive?240:485);
  if(s.preview||s.assist?.passive)txt([s.preview?arrivalForecast(s):null,s.assist?.passive?.item==='shoes'?'移動 ＋25％':null].filter(Boolean).join('　'),424,55,17,'#ffdf8e',850,'left',245);
  if(s.callState.active)txt('シャンパンコール ×'+TUNE.callMult,1122,55,18,'#ffdf8e',850,'right');
  else if(c.doubleBottle){
@@ -6769,7 +6891,7 @@ function play(){
  icon('coin',431,49,21);txt(s.sales,449,49,19,'#ffd88c',850);
  stageHud(s);
  const message=s.notice?.until>s.elapsed&&!s.notice.tray?s.notice.text:s.intro?.text;
- if(message){
+ if(!drawNewHime(s,828,7,230)&&message){
   g.font='850 16px system-ui,sans-serif';
   const lines=[''];
   for(const char of message){
@@ -6820,7 +6942,7 @@ function pauseMenu(s){
  button('pause-map','マップへ戻る',487,401,306,72,()=>{state.confirmPause='map';});
  button('pause-manual','説明書',487,485,306,72,()=>openManual(),'purple',24);
 }
-const views={title,map,challenges,star3Rewards,hostTraining,pre,facilityShop,assistShop,tutorial,guide,manual,play,result,shop,staff,transfer,roster,coopSelect,coopLobby(){
+const views={title,map,challenges,himeDex,star3Rewards,hostTraining,pre,facilityShop,assistShop,tutorial,guide,manual,play,result,shop,staff,transfer,roster,coopSelect,coopLobby(){
  box(0,0,W,H,'#21172d',null,0);
  txt(coopMessage,W/2,H/2,28,'#fff1e9',850,'center');
 }};
@@ -6859,9 +6981,10 @@ function frame(now){
 }
 let star3Touch=null;
 canvas.addEventListener('wheel',event=>{
- if(state.screen!=='star3Rewards')return;
+ if(state.screen==='himeDex')scrollHimeDex(Math.sign(event.deltaY));
+ else if(state.screen==='star3Rewards')scrollStar3(Math.sign(event.deltaY));
+ else return;
  event.preventDefault();
- scrollStar3(Math.sign(event.deltaY));
 },{passive:false});
 const canvasPoint=event=>{
  const r=canvas.getBoundingClientRect();
@@ -6877,6 +7000,11 @@ canvas.addEventListener('pointerup',event=>{
  if(star3Touch?.pointer!==event.pointerId)return;
  star3Movement(event);
  const {dy,id}=star3Touch;star3Touch=null;
+ if(state.screen==='himeDex'){
+  if(Math.abs(dy)>24)scrollHimeDex(Math.sign(dy)*Math.ceil(Math.abs(dy)/40));
+  else if(id)tap(...canvasPoint(event),true,id);
+  return;
+ }
  if(state.screen!=='star3Rewards')return;
  if(Math.abs(dy)>24)scrollStar3(Math.sign(dy)*Math.ceil(Math.abs(dy)/40));
  else if(id)tap(...canvasPoint(event),true,id);
@@ -6887,7 +7015,7 @@ canvas.addEventListener('pointercancel',event=>{
 canvas.addEventListener('pointerdown',event=>{
  event.preventDefault();
  if(event.isPrimary===false||event.button!==0||portrait.matches)return;
- if(event.pointerType==='touch'&&state.screen==='star3Rewards'){
+ if(event.pointerType==='touch'&&['star3Rewards','himeDex'].includes(state.screen)){
   draw();
   const id=hitAt(...canvasPoint(event))?.id;
   star3Touch={pointer:event.pointerId,y:event.clientY,dy:0,id};
@@ -7504,7 +7632,10 @@ function olderVersion(seen,current){
  return false;
 }
 function openUpdateNotice(){
- if(updateDialog&&!updateDialog.open&&!historyDialog.open&&updateNoticeHome()&&!reloadingVersion&&!portrait.matches)updateDialog.showModal();
+ if(updateDialog&&!updateDialog.open&&!historyDialog.open&&updateNoticeHome()&&!reloadingVersion&&!portrait.matches){
+  updateDialog.showModal();
+  document.getElementById('update-notes').scrollTop=0;
+ }
 }
 function dismissUpdateNotice(){
  if(olderVersion(seenVersion,APP_VERSION)){
