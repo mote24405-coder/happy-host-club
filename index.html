@@ -77,8 +77,9 @@
 <div id="update-status" hidden><span role="status" aria-live="polite"></span><button type="button" hidden>今すぐ更新</button></div>
 <script>
 'use strict';
-const APP_VERSION="2026.12.14.3";
+const APP_VERSION="2026.12.15.1";
 const UPDATE_NOTES=[
+ {text:'営業レポートを追加。リザルトで売上の内訳・次の★まで・改善アドバイスを表示し、ステージごとの自己ベストを記録。'},
  {text:'姫図鑑を追加。来店した姫のタイプを記録し、なじみ度が上がるとチップボーナスとコイン報酬。'},
  {text:'注文バランス調整（ボトル30秒上限・VIPダブル人数上限・歌舞伎町後半クーラー2台・中洲5〜6夜緩和）'},
  {text:'施設強化（受付ラウンジ・作り置きラック・シャンパンタワー・シャンパンクーラー）'},
@@ -97,21 +98,22 @@ const HISTORY_CATEGORIES={
  fix:'✓ バグ修正'
 };
 const UPDATE_HISTORY=[
- {date:'2026-12-14',version:APP_VERSION,title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[0].text]]},
+ {date:'2026-12-15',version:APP_VERSION,title:'営業レポート・自己ベスト',notes:[['feature',UPDATE_NOTES[0].text]]},
+ {date:'2026-12-14',version:'2026.12.14.3',title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[1].text]]},
  {date:'2026-12-14',version:'2026.12.14.2',title:'提供で★1クリア・注文バランス調整',notes:[
-  ['feature',UPDATE_NOTES[7].text],['balance',UPDATE_NOTES[8].text],['fix',UPDATE_NOTES[9].text]
+  ['feature',UPDATE_NOTES[8].text],['balance',UPDATE_NOTES[9].text],['fix',UPDATE_NOTES[10].text]
  ]},
  {date:'2026-12-14',version:'2026.12.14.1',title:'スマホのタップ操作改善',notes:[
-  ['ui',UPDATE_NOTES[6].text]
+  ['ui',UPDATE_NOTES[7].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.3',title:'協力プレイのホスト編成',notes:[
-  ['ui',UPDATE_NOTES[5].text]
+  ['ui',UPDATE_NOTES[6].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.2',title:'本日のチャレンジ・実績・泡月シオン',notes:[
+  ['feature',UPDATE_NOTES[5].text],
   ['feature',UPDATE_NOTES[4].text],
   ['feature',UPDATE_NOTES[3].text],
-  ['feature',UPDATE_NOTES[2].text],
-  ['balance',UPDATE_NOTES[1].text]
+  ['balance',UPDATE_NOTES[2].text]
  ]},
  {date:'2026-12-12',version:'2026.12.12.1',title:'ホスト育成・★3報酬・補助アイテム',notes:[
   ['feature','上位ホストの固有自動能力（ロール特化・Lv1〜3）。自動着席・自動ヘルプ・お酒の自動持参・ワンオペ。山本裕典は従来仕様のまま'],
@@ -1150,7 +1152,7 @@ function load(data=readSave(key)){
  const legacyEndless=Array.from({length:CITY_COUNT},(_,i)=>data?.legacyEndless?.[i]===true||
   (Array.isArray(data?.clear?.[i])&&data.clear[i].length===LEGACY_STAGES&&data.clear[i].every(stars=>stars>=1)));
  const save={...data,legacyDistricts,legacyEndless,coins:int(data?.coins,1e9),himeSeen:data?.himeSeen===true,tutorialSeen:data?.tutorialSeen===true,drinkTips:{...data?.drinkTips,hotPour:data?.drinkTips?.hotPour??data?.drinkTips?.w,shake:data?.drinkTips?.shake??data?.drinkTips?.k},keys:int(data?.keys,9),sound:data?.sound!==false,
- seenGuides:{...data?.seenGuides},himeDex:loadHimeDex(data?.himeDex),
+ seenGuides:{...data?.seenGuides},himeDex:loadHimeDex(data?.himeDex),stageBest:{...data?.stageBest},
  clear:Array.from({length:CITY_COUNT},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.clear?.[i]?.[j],3))),
  fails:Array.from({length:CITY_COUNT},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.fails?.[i]?.[j],1e6))),
  endless:Array.from({length:CITY_COUNT},(_,i)=>({...data?.endless?.[i],served:int(data?.endless?.[i]?.served,1e9),score:int(data?.endless?.[i]?.score,1e9)})),
@@ -1910,7 +1912,7 @@ function beginShift(cfg,upgrades=startingUpgrades(),tableCount=forcedTables??cfg
   absentHost:pool.find(h=>h.home===cfg.city&&!picked.includes(h))??pool.find(h=>!picked.includes(h)),
   layout:layoutName,...(layoutName==='U'?{verticalReception:true}:{}),assist,ingredient:null,waiting:[],tray:[],trayQuality:[],trayAt:[],trayIds:[],nextItemId:0,...shiftEquipment(cfg,shop),
   rackExpired:[],preview:null,wasteCost:0,quality:{fresh:0,direct:0,warm:0,good:0,perfect:0},
-  stats:newStats(),comboState:newCombo(),callState:newCall(),
+  stats:newStats(),reportTotals:newReportTotals(),comboState:newCombo(),callState:newCall(),
   staff:makeStaff(cfg,shop),trayCapacity:2+upgrades.host.tray,selectedHost:null,selection:{guest:null},escort:null,
   intro:cfg.tutorial?{title:cfg.tutorial[0],text:cfg.tutorial[1],until:6}:null,
   elapsed:0,nextSnapshot:TUNE.runSaveInterval,nextArrival:0,arrived:0,served:0,lost:0,sales:0,satisfied:0,effects:[],notice:null,
@@ -1924,7 +1926,7 @@ function beginShift(cfg,upgrades=startingUpgrades(),tableCount=forcedTables??cfg
   s.owner.look=coopOwnerLooks[localCoopPlayer];
   if(cfg.coopChallenge&&coopSession?.net.status==='connected')addCoopPlayer(s,1);
  }
- state.result=null;screen('play');arrive(state.shift);
+ state.result=null;state.showShiftReport=false;screen('play');arrive(state.shift);
  if(assist.passive||assist.consumable)snapshotRun();
 }
 function notify(s,text){s.notice={text,until:s.elapsed+2.5};}
@@ -2706,6 +2708,7 @@ function processMinimum(s,key){
 function openOrder(s,t,o){
  Object.assign(o,{status:'open',openedAt:s.elapsed,window:timeLeft(s,t),minimum:processMinimum(s,o.key)});
 }
+const newReportTotals=()=>({base:0,early:0,combo:0,call:0,host:0,vip:0,late:0});
 function scoreServe(s,t,o,quality){
  if(o.status!=='open'||o.scored)return false;
  o.scored=true;o.status='served';o.state='done';
@@ -2723,6 +2726,15 @@ function scoreServe(s,t,o,quality){
  const call=s.callState.active?TUNE.callMult:1;
  const hostMult=tierStats[t.host?.tier]?.salesMult??1;
  o.price=Math.round((base+early)*combo.mult*call*hostMult);s.sales+=o.price;
+ const report=s.reportTotals??=newReportTotals();
+ const regular=Math.round(base+early),withCombo=Math.round((base+early)*combo.mult);
+ const withCall=Math.round((base+early)*combo.mult*call);
+ report.base+=Math.round(base);
+ report.early+=regular-Math.round(base);
+ report.combo+=withCombo-regular;
+ report.call+=withCall-withCombo;
+ report.host+=o.price-withCall;
+ if(!early)report.late++;
  const tier=quality==='warm'||!early?'bad':quality==='perfect'||ratio>=.75?'great':'normal';
  serviceFeedback(s,t,tier,(!early?'遅れ ':quality==='warm'?'品質低下 ':'')+'+'+o.price,{score:{base,early,combo:combo.mult,call,hostMult}});
  return true;
@@ -2744,6 +2756,7 @@ function awardHime(s,t){
  b.himeAwarded=true;b.satisfaction+=TUNE.hime.satisfaction;
  s.stats.vipSatisfied=(s.stats.vipSatisfied??0)+1;
  s.sales+=TUNE.hime.bonus;
+ (s.reportTotals??=newReportTotals()).vip+=TUNE.hime.bonus;
  return TUNE.hime.bonus;
 }
 function finishServing(s,t,o,quality,{wheel=false,cold=false}={}){
@@ -3467,7 +3480,11 @@ function complete(s,j){
   return;
  }
  const satisfaction=clamp(b.satisfaction+4*s.upgrades.host.bonus,0,100);
- const coins=Math.round((45+(b.towerSales||0)+Math.round(satisfaction*.45)+3*s.upgrades.host.bonus)*tierStats[h.tier].salesMult);
+ const base=45+(b.towerSales||0)+Math.round(satisfaction*.45)+3*s.upgrades.host.bonus;
+ const coins=Math.round(base*tierStats[h.tier].salesMult);
+ const report=s.reportTotals??=newReportTotals();
+ report.base+=base;
+ report.host+=coins-base;
  s.served++;s.sales+=coins;s.satisfied+=satisfaction;
  noteHimeCheckout(s,b,coins);
  const gold=s.cfg.satisfaction??TUNE.stars[Math.floor(s.cfg.rank/8)];
@@ -3605,6 +3622,59 @@ function claimChallenge(id,day,tab){
 const servedItems=s=>s.quality.fresh+s.quality.direct+s.quality.warm+s.quality.good+s.quality.perfect;
 const serveGoalFor=(c,plan)=>Math.max(1,Math.min(Math.ceil(plan.list.reduce((sum,g)=>sum+g.keys.length,0)*.35),c.goal-1));
 const serveProgress=(s,count=servedItems(s),goal=s.cfg.serveGoal)=>'提供 '+count+' / '+goal+'点';
+function shiftRating(s,score,delivered){
+ const c=s.cfg,average=s.served?s.satisfied/s.served:0;
+ const gold=c.satisfaction??TUNE.stars[Math.floor(c.rank/8)];
+ const needed=(label,target,value,unit='')=>({
+  label,missing:Math.max(0,Math.ceil(target-value)),unit
+ });
+ const prepTarget=c.salesTarget&&(c.coopChallenge?c.soloSalesTarget:c.salesTarget)?TUNE.expanded.prepTarget:0;
+ const second=[needed('会計',c.topServed??c.guests,s.served,'組')];
+ if(c.salesTarget){
+  second.push(needed('平均満足度',gold-4,average),needed('廃棄後売上',c.salesTarget,score));
+  if(prepTarget)second.push(needed('作り置き提供',prepTarget,s.stats.preparedAhead??0,'点'));
+ }
+ const third=[needed('平均満足度',gold,average),...c.goals
+  .filter(([key,target])=>key!=='preparedAhead'||target>prepTarget)
+  .map(([key,target,label])=>key==='noLost'?needed('お帰りを減らす',s.lost,0,'組'):
+   needed(label,target,s.stats[key]??0,key==='preparedAhead'?'点':'件'))];
+ const first=[needed('提供',c.serveGoal,delivered,'点')];
+ const missing=items=>items.filter(item=>item.missing>0);
+ const gaps=[missing(first),missing(second),missing([...second.filter(row=>row.label!=='平均満足度'),...third])];
+ const maximum=c.endless?0:c.easy?TUNE.easyStars:3;
+ const stars=Math.min(maximum,!gaps[1].length?(!gaps[2].length?3:2):!gaps[0].length?1:0);
+ return {stars,gaps,maximum};
+}
+function shiftAdvice(s){
+ const totals=s.reportTotals??newReportTotals();
+ return [
+  [s.lost,'待ち時間ゲージが赤い姫を優先して案内しよう'],
+  [totals.late+s.quality.warm+s.stats.missed,s.rack.length?
+   '作り置きラックで先にドリンクを準備しよう':'注文が出たら早めにドリンクを届けよう'],
+  [servedItems(s)>1?Math.max(0,Math.min(3,servedItems(s))-s.stats.maxCombo):0,
+   TUNE.comboWindow+'秒以内に続けて提供するとコンボ倍率アップ'],
+  [s.cfg.rank>=TUNE.callRank&&!s.stats.calls&&s.stats.bottles?1:0,
+   'ボトルを開栓したらシャンパンコールを狙おう']
+ ].filter(([count])=>count>0).sort(([a],[b])=>b-a).slice(0,2).map(([,text])=>text);
+}
+function shiftReport(s,rating){
+ const {base,early,combo,call,host,vip,late}=s.reportTotals??newReportTotals();
+ return {rating,sales:s.sales,base,early,combo,call,host,vip,late,
+  previousSales:s.sales-base-early-combo-call-host-vip,served:s.served,delivered:servedItems(s),
+  lost:s.lost,warm:s.quality.warm,missed:s.stats.missed,maxCombo:s.stats.maxCombo,advice:shiftAdvice(s)};
+}
+const personalBestKey=(city,stage)=>city+'-'+stage;
+function recordPersonalBest(save,s,score){
+ if(coopMode||s.cfg.endless)return null;
+ const key=personalBestKey(s.cfg.city,s.cfg.stage);
+ const before=save.stageBest[key];
+ const current={score,served:s.served,combo:s.stats.maxCombo};
+ const delta=Object.fromEntries(Object.entries(current).map(([field,value])=>[field,value-(before?.[field]??0)]));
+ const improved=Object.values(delta).some(value=>value>0);
+ if(improved)save.stageBest[key]={...before,...Object.fromEntries(Object.entries(current)
+  .map(([field,value])=>[field,Math.max(before?.[field]??0,value)]))};
+ return {improved,delta,first:!before};
+}
 function finishShift(){
  if(state.screen!=='play')return false;
  const s=state.shift,c=s.cfg;
@@ -3636,21 +3706,10 @@ function finishShift(){
  const score=Math.max(0,s.sales-s.wasteCost);
  discardRun();
  const next=[nextStage(c.city,c.stage),districtUnlockAfter(c.city,c.stage)].filter(pair=>pair&&!stageOpen(...pair));
- const average=s.served?s.satisfied/s.served:0;
- const gold=c.satisfaction??TUNE.stars[Math.floor(c.rank/8)];
- const servedTarget=c.topServed??c.guests;
- const qualityMet=average>=gold;
- const prepMet=!(c.coopChallenge?c.soloSalesTarget:c.salesTarget)||
-  (s.stats.preparedAhead??0)>=TUNE.expanded.prepTarget;
- const serviceMet=!c.salesTarget||average>=gold-4&&score>=c.salesTarget&&prepMet;
  const delivered=servedItems(s);
- let stars=0;
- if(!c.endless){
-  if(s.served>=servedTarget&&serviceMet)
-   stars=qualityMet&&c.goals.every(([key,n])=>key==='noLost'?s.lost===0:s.stats[key]>=n)?3:2;
-  else if(delivered>=c.serveGoal)stars=1;
- }
- if(c.easy)stars=Math.min(stars,TUNE.easyStars);
+ const rating=shiftRating(s,score,delivered),{stars}=rating;
+ const report=shiftReport(s,rating);
+ const personalBest=recordPersonalBest(state.save,s,score);
  const familiarity=recordHimeShift(s);
  const payout=coopMode&&!c.endless&&!stars?0:score+stars*25+familiarity.reward+familiarity.tips;
  let firstStar3=!c.endless&&stars===3&&state.save.clear[c.city][c.stage]!==3;
@@ -3688,7 +3747,7 @@ function finishShift(){
  if(!previewMode&&!coopMode){state.save.coins=int(state.save.coins+payout,1e9);saved=store();}
  const unlocked=next.find(pair=>stageOpen(...pair))??null;
  if(unlocked){state.justUnlocked=unlocked;state.unlockShownUntil=null;}
- state.result={assistUsed:!!s.assist?.used,endless:c.endless,served:s.served,servedItems:delivered,serveGoal:c.serveGoal,score,stars,payout,familiarity,newRecord,unlocked,...(coopMode?{saved}:{})};
+ state.result={assistUsed:!!s.assist?.used,endless:c.endless,served:s.served,servedItems:delivered,serveGoal:c.serveGoal,score,stars,payout,familiarity,newRecord,unlocked,report,personalBest,...(coopMode?{saved}:{})};
  screen('result');
  if(saved&&recordChallenges)notifyChallengeChanges(before,state.save,day);
  if(firstStar3&&saved&&!star3ReadOnly()){
@@ -4822,7 +4881,10 @@ function pre(){
  backdrop();heading(districtLabel(state.city),'ステージ '+(state.stage+1)+'　'+districts[state.city].stages[state.stage]);
  card(58,148,570,414);card(651,148,570,414);
  txt('営業目標',92,196,25);
- txt(c.guests+' 組来店　／　'+c.tables+' 卓　／　'+c.time+' 秒',92,253,25);
+ txt(c.guests+' 組来店　／　'+c.tables+' 卓　／　'+c.time+' 秒',92,236,25);
+ const best=state.save.stageBest[personalBestKey(c.city,c.stage)];
+ if(best)txt('自己ベスト　スコア '+best.score.toLocaleString()+'　会計 '+best.served+' 組　コンボ '+best.combo,
+  92,275,19,palette.quiet,850,'left',507);
  const gold=c.satisfaction,full=c.topServed===c.guests?'全組を会計':c.topServed+' 組以上を会計';
  [['★１',c.serveGoal+'点以上を提供'],['★２',full+(c.depth?'・売上 '+c.salesTarget.toLocaleString()+' 以上':'')],
   ['★３','平均満足度 '+gold+' 以上'+(c.goals.length?'・追加目標を達成':'')]].forEach(([label,text],i)=>{
@@ -5106,6 +5168,11 @@ const operationGuides=[
   '通常営業の終了時、会計した姫の来店回数を集計。',
   '1 / 3 / 6 / 10 / 15回でLvアップ。各Lvで50コイン。',
   'Lv2から会計チップ＋2％×Lv。獲得コインに加算。']},
+ {id:'stage-report',title:'営業レポート・自己ベスト',open:s=>!s.cfg.city&&!s.cfg.stage&&!s.cfg.endless,art:()=>star(285,380,65),steps:[
+  'リザルトの「レポート」で売上の内訳と改善アドバイスを確認。',
+  '次の★に必要な会計数や満足度などを確認できる。',
+  'ソロの通常営業ではスコア・会計数・コンボの自己ベストを記録。',
+  '前回との差はリザルト、自己ベストは営業前の画面で確認。']},
  {id:'updates',title:'お知らせと自動更新',open:()=>false,art:()=>icon('bell',285,380,98),steps:[
   '「お知らせ」で今回の更新を確認。',
   '「アプデ一覧」で過去の更新を確認。',
@@ -5272,6 +5339,10 @@ function tutorial(){
  txt(a,592,297,23);txt(b,592,352,23);
  if(i===1)txt('★1の目標は注文品の提供点数です。',592,395,19);
  if(i===2)txt('会計した姫の来店回数は営業後に姫図鑑へ。',592,395,19);
+ if(i===3){
+  txt('営業後は「レポート」で売上の内訳と次の★を確認。',592,386,19);
+  txt('ソロの通常営業の自己ベストは営業前に確認できます。',592,411,19);
+ }
  if(i===0){
   txt('ホストは自分で卓まで歩きます。',592,387,19);
   txt('先にホストを選んだ場合は、お客様が着席してから出発します。',592,412,17);
@@ -5282,8 +5353,45 @@ function tutorial(){
   if(i===3)closeTutorial();else state.tutorial.step++;
  },'pink');
 }
+function drawShiftReport(r){
+ const report=r.report;
+ backdrop();heading(districtLabel(state.city),'営業レポート');
+ card(58,148,552,412,'#fff1f3','#d8aaba',25);
+ card(634,148,587,412,'#fff8eb','#d8b4a1',25);
+ txt('売上の内訳',88,181,27);
+ txt(report.sales.toLocaleString(),579,181,27,palette.ink,900,'right');
+ const rows=[['基本（会計・ドリンク）',report.base],['早出し',report.early],['コンボ',report.combo],
+  ['シャンパンコール',report.call],['ホスト倍率',report.host],['VIPボーナス',report.vip]];
+ if(report.previousSales)rows.push(['集計前の売上',report.previousSales]);
+ rows.forEach(([label,value],i)=>{
+  txt(label,88,223+i*33,21);
+  txt(value.toLocaleString(),579,223+i*33,21,palette.ink,850,'right');
+ });
+ txt('会計 '+report.served+' 組　／　提供 '+report.delivered+' 点',88,470,23);
+ txt('お帰り '+report.lost+' 組　遅れ '+report.late+' 件　品質低下 '+report.warm+' 件',88,505,19);
+ txt('未提供 '+report.missed+' 件　／　最高コンボ '+report.maxCombo,88,536,19);
+ const {stars,gaps,maximum}=report.rating;
+ txt(r.endless?'耐久営業':stars===3?'★3達成！':'次の★まで',662,181,27);
+ let y=224;
+ for(let target=Math.max(2,stars+1);target<=maximum;target++){
+  const items=gaps[target-1];
+  txt('★'+target+'まで '+(items.length?'あと':'条件達成'),662,y,21,palette.ink,900);
+  for(let i=0;i<items.length;i+=3){
+   y+=29;
+   txt(items.slice(i,i+3).map(({label,missing,unit})=>label+' '+missing+unit).join('　'),
+    662,y,19,palette.quiet,850,'left',526);
+  }
+  y+=40;
+ }
+ if(maximum===2)txt('やさしく遊ぶ：最大★2',662,y,19,palette.quiet,850);
+ txt('ワンポイントアドバイス',662,443,23);
+ (report.advice.length?report.advice:['今回の接客を次の営業でも続けよう']).forEach((text,i)=>
+  txt(text,662,487+i*33,20,palette.quiet,850,'left',526));
+ button('result-summary','結果へ戻る',58,606,227,72,()=>{state.showShiftReport=false;},'light');
+}
 function result(){
  const s=state.shift,r=state.result,best=state.save.endless[state.city];
+ if(r.report&&state.showShiftReport){drawShiftReport(r);return;}
  backdrop();heading(districtLabel(state.city),r.endless?'耐久営業 終了':r.stars?'営業クリア！':'営業終了');
  card(58,148,552,412,'#fff1f3','#d8aaba',25);
  card(634,148,587,412,'#fff8eb','#d8b4a1',25);
@@ -5303,6 +5411,15 @@ function result(){
  txt('売上',927,192,21,palette.quiet,850,'center');coinAmount(s.sales,927,233);
  txt('廃棄ロス　'+s.wasteCost+' コイン',927,282,20,palette.quiet,850,'center');
  txt('提供　最適 '+s.quality.perfect+'　通常 '+(s.quality.direct+s.quality.fresh+s.quality.good)+'　ぬるい '+s.quality.warm,927,324,19,palette.quiet,850,'center');
+ const record=r.personalBest;
+ if(record&&(record.improved||!record.first)){
+  const signed=value=>value>0?'＋'+value:value<0?'−'+Math.abs(value):'±0';
+  const {score,served,combo}=record.delta;
+  const prefix=record.improved?'自己ベスト更新！':'自己ベストとの差';
+  txt(prefix+(record.first?'　初記録':'　スコア '+signed(score)+'　会計 '+signed(served)+'　コンボ '+signed(combo)),
+   927,533,19,'#845379',900,'center',550);
+ }
+ if(r.report)button('result-report','レポート',coopMode?594:558,606,188,72,()=>{state.showShiftReport=true;},'light',22);
  const coopBonus=r.star3Bonus&&coopMode&&s.cfg.coopChallenge;
  txt('獲得コイン',927,389,21,palette.quiet,850,'center');coinAmount(r.payout,927,coopBonus?445:454);
  if(r.star3Bonus)txt('初回★3ボーナス ＋'+r.star3Bonus.toLocaleString(),927,coopBonus?483:492,23,'#935177',900,'center');
@@ -7440,6 +7557,7 @@ function applyCoop(view){
   state.guide={s,pages:ids.map(id=>operationGuides.find(page=>page.id===id)),index};
  }else state.guide=null;
  if(newScreen&&!localManual){state.manual=null;screen(meta.screen);}
+ if(coopRound!==meta.round)state.showShiftReport=false;
  state.paused=meta.paused;state.result=meta.result;coopRound=meta.round;
 }
 function dispatchCoop(player,intent){
