@@ -77,8 +77,9 @@
 <div id="update-status" hidden><span role="status" aria-live="polite"></span><button type="button" hidden>今すぐ更新</button></div>
 <script>
 'use strict';
-const APP_VERSION="2026.12.15.1";
+const APP_VERSION="2026.12.16.1";
 const UPDATE_NOTES=[
+ {text:'12月16日〜25日はクリスマスイベント。店内装飾とサンタ帽の姫が登場し、通常営業の限定ミッションでコインと称号を獲得できます。'},
  {text:'営業レポートを追加。リザルトで売上の内訳・次の★まで・改善アドバイスを表示し、ステージごとの自己ベストを記録。'},
  {text:'姫図鑑を追加。来店した姫のタイプを記録し、なじみ度が上がるとチップボーナスとコイン報酬。'},
  {text:'注文バランス調整（ボトル30秒上限・VIPダブル人数上限・歌舞伎町後半クーラー2台・中洲5〜6夜緩和）'},
@@ -98,22 +99,23 @@ const HISTORY_CATEGORIES={
  fix:'✓ バグ修正'
 };
 const UPDATE_HISTORY=[
- {date:'2026-12-15',version:APP_VERSION,title:'営業レポート・自己ベスト',notes:[['feature',UPDATE_NOTES[0].text]]},
- {date:'2026-12-14',version:'2026.12.14.3',title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[1].text]]},
+ {date:'2026-12-16',version:APP_VERSION,title:'クリスマス期間限定イベント',notes:[['feature',UPDATE_NOTES[0].text]]},
+ {date:'2026-12-15',version:'2026.12.15.1',title:'営業レポート・自己ベスト',notes:[['feature',UPDATE_NOTES[1].text]]},
+ {date:'2026-12-14',version:'2026.12.14.3',title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[2].text]]},
  {date:'2026-12-14',version:'2026.12.14.2',title:'提供で★1クリア・注文バランス調整',notes:[
-  ['feature',UPDATE_NOTES[8].text],['balance',UPDATE_NOTES[9].text],['fix',UPDATE_NOTES[10].text]
+  ['feature',UPDATE_NOTES[9].text],['balance',UPDATE_NOTES[10].text],['fix',UPDATE_NOTES[11].text]
  ]},
  {date:'2026-12-14',version:'2026.12.14.1',title:'スマホのタップ操作改善',notes:[
-  ['ui',UPDATE_NOTES[7].text]
+  ['ui',UPDATE_NOTES[8].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.3',title:'協力プレイのホスト編成',notes:[
-  ['ui',UPDATE_NOTES[6].text]
+  ['ui',UPDATE_NOTES[7].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.2',title:'本日のチャレンジ・実績・泡月シオン',notes:[
+  ['feature',UPDATE_NOTES[6].text],
   ['feature',UPDATE_NOTES[5].text],
   ['feature',UPDATE_NOTES[4].text],
-  ['feature',UPDATE_NOTES[3].text],
-  ['balance',UPDATE_NOTES[2].text]
+  ['balance',UPDATE_NOTES[3].text]
  ]},
  {date:'2026-12-12',version:'2026.12.12.1',title:'ホスト育成・★3報酬・補助アイテム',notes:[
   ['feature','上位ホストの固有自動能力（ロール特化・Lv1〜3）。自動着席・自動ヘルプ・お酒の自動持参・ワンオペ。山本裕典は従来仕様のまま'],
@@ -1145,6 +1147,39 @@ function loadHimeDex(data){
  return Object.fromEntries(himeDexEntries.filter(({id})=>Object.hasOwn(data??{},id))
   .map(({id})=>[id,int(data[id],1e9)]));
 }
+const xmasTitle='聖夜のNo.1';
+const xmasMissions=[
+ {id:'served',label:'期間中に合計30組を会計',goal:30,amount:120},
+ {id:'calls',label:'シャンパンコールを3回成功',goal:3,amount:120},
+ {id:'stars',label:'いずれかのステージで★3を獲得',goal:1,amount:120}
+];
+function xmasDaysLeft(now=new Date()){
+ const day=now.getDate();
+ return now.getFullYear()===2026&&now.getMonth()===11&&day>=16&&day<=25?26-day:0;
+}
+function xmasProgress(save=state.save){
+ return save.events?.xmas2026??{};
+}
+function hasXmasTitle(save=state.save){
+ return xmasMissions.every(({id})=>xmasProgress(save).claimed?.[id]===true);
+}
+function recordXmasShift(save,s,stars){
+ if(previewMode||coopMode||s.cfg.endless||!xmasDaysLeft())return 0;
+ const earned={served:s.served,calls:s.stats.calls,stars:Number(stars===3)};
+ if(!Object.values(earned).some(Boolean))return 0;
+ const previous=xmasProgress(save);
+ const progress={...previous,counts:{...previous.counts},claimed:{...previous.claimed}};
+ let reward=0;
+ for(const {id,goal,amount} of xmasMissions){
+  progress.counts[id]=int(int(previous.counts?.[id],goal)+earned[id],goal);
+  if(progress.counts[id]===goal&&progress.claimed[id]!==true){
+   progress.claimed[id]=true;
+   reward+=amount;
+  }
+ }
+ save.events={...save.events,xmas2026:progress};
+ return reward;
+}
 function load(data=readSave(key)){
  const levels=(source,items)=>({...source,...Object.fromEntries(items.map(([id,,cost])=>[id,int(source?.[id],cost.length)]))});
  const legacyDistricts=Array.from({length:CITY_COUNT},(_,i)=>data?.legacyDistricts?.[i]===true||
@@ -1153,6 +1188,8 @@ function load(data=readSave(key)){
   (Array.isArray(data?.clear?.[i])&&data.clear[i].length===LEGACY_STAGES&&data.clear[i].every(stars=>stars>=1)));
  const save={...data,legacyDistricts,legacyEndless,coins:int(data?.coins,1e9),himeSeen:data?.himeSeen===true,tutorialSeen:data?.tutorialSeen===true,drinkTips:{...data?.drinkTips,hotPour:data?.drinkTips?.hotPour??data?.drinkTips?.w,shake:data?.drinkTips?.shake??data?.drinkTips?.k},keys:int(data?.keys,9),sound:data?.sound!==false,
  seenGuides:{...data?.seenGuides},himeDex:loadHimeDex(data?.himeDex),stageBest:{...data?.stageBest},
+ ...(data?.settings?{settings:{...data.settings}}:{}),
+ ...(data?.events?{events:{...data.events}}:{}),
  clear:Array.from({length:CITY_COUNT},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.clear?.[i]?.[j],3))),
  fails:Array.from({length:CITY_COUNT},(_,i)=>Array.from({length:STAGES},(_,j)=>int(data?.fails?.[i]?.[j],1e6))),
  endless:Array.from({length:CITY_COUNT},(_,i)=>({...data?.endless?.[i],served:int(data?.endless?.[i]?.served,1e9),score:int(data?.endless?.[i]?.score,1e9)})),
@@ -3744,10 +3781,23 @@ function finishShift(){
   recordStar3District(state.save,c,firstStar3);
   if(!stars)state.save.fails[c.city][c.stage]++;
  }
- if(!previewMode&&!coopMode){state.save.coins=int(state.save.coins+payout,1e9);saved=store();}
+ let xmasReward=0;
+ if(!previewMode&&!coopMode){
+  const save=state.save,previousEvents=save.events;
+  const coins=int(save.coins+payout,1e9);
+  xmasReward=recordXmasShift(save,s,stars);
+  save.coins=int(coins+xmasReward,1e9);
+  saved=store();
+  if(!saved){
+   if(previousEvents===undefined)delete save.events;
+   else save.events=previousEvents;
+   save.coins=coins;
+   xmasReward=0;
+  }
+ }
  const unlocked=next.find(pair=>stageOpen(...pair))??null;
  if(unlocked){state.justUnlocked=unlocked;state.unlockShownUntil=null;}
- state.result={assistUsed:!!s.assist?.used,endless:c.endless,served:s.served,servedItems:delivered,serveGoal:c.serveGoal,score,stars,payout,familiarity,newRecord,unlocked,report,personalBest,...(coopMode?{saved}:{})};
+ state.result={assistUsed:!!s.assist?.used,endless:c.endless,served:s.served,servedItems:delivered,serveGoal:c.serveGoal,score,stars,payout:payout+xmasReward,...(xmasReward?{xmasReward}:{}),familiarity,newRecord,unlocked,report,personalBest,...(coopMode?{saved}:{})};
  screen('result');
  if(saved&&recordChallenges)notifyChallengeChanges(before,state.save,day);
  if(firstStar3&&saved&&!star3ReadOnly()){
@@ -4386,6 +4436,11 @@ function person(x,y,l,{male=false,scale=1,step=0,walking=false,face=1,head=false
  if(l.accessory)hostAccessory(l,hy,head);
  if(!male){ell(-19,hy+11,2,2,'#ffd888');ell(19,hy+11,2,2,'#ffd888');}
  drawExtras(l, hy, {head, seated});
+ if(!male&&l.santaHat){
+  poly([[-21,hy-21],[-9,hy-38],[9,hy-37],[22,hy-31],[13,hy-30],[18,hy-21]],'#bb364c','#863246',1.2);
+  box(-22,hy-24,42,7,'#fff9ee','#d9b7b0',3,1);
+  ell(23,hy-31,5,5,'#fff9ee','#d9b7b0',1);
+ }
  g.restore();
 }
 function plant(x,y,s=1,pink=false){
@@ -4568,11 +4623,26 @@ function wallet(x=1009,y=26){
 function heading(kicker,title){
  txt(kicker,55,38,15,'#97698e',850);txt(title,54,84,39,'#523548',900);wallet();
 }
+function xmasBanner(x,y){
+ const days=xmasDaysLeft();
+ if(!days)return;
+ card(x,y,306,29,'#fdf4d8','#bda27b',10);
+ txt('クリスマスイベント開催中（あと'+days+'日）',x+153,y+15,16,'#633345',900,'center');
+}
+function toggleXmasDecorations(){
+ const save=state.save,previous=save.settings;
+ save.settings={...previous,seasonalDecorations:previous?.seasonalDecorations===false};
+ if(!previewMode&&!store()){
+  if(previous===undefined)delete save.settings;
+  else save.settings=previous;
+ }
+}
 function title(){
  const run=readRun();
  backdrop(0);
  card(304,104,672,501,grad(0,104,0,605,'#fff5ee','#ffebec'),'#d4a4a8',42);
  box(318,118,644,473,null,'#edc8ba',35,2);
+ xmasBanner(487,124);
  heart(640,184,2.1);star(590,185,13);star(689,185,13);
  txt(CAST_DISCLAIMER,640,242,16,'#875e74',700,'center',610);
 
@@ -4605,6 +4675,8 @@ function title(){
  button('title-history','アプデ一覧',209,608,105,72,openUpdateHistory,'light',17);
  button('title-transfer','引き継ぎ',1050,608,174,72,openTransfer,'light');
  button('how-to','遊び方',53,27,132,72,()=>openTutorial('title'));
+ if(xmasDaysLeft())button('seasonal-decorations',state.save.settings?.seasonalDecorations===false?'季節の飾り OFF':'季節の飾り ON',
+  1058,112,185,64,()=>void withProgressLock(toggleXmasDecorations),'light',18);
  button('sound',state.save.sound?'音あり':'音なし',1126,27,117,72,()=>{state.save.sound=!state.save.sound;store();beep();},'light',18);
 }
 function lockArt(x,y){
@@ -4733,16 +4805,42 @@ function openChallenges(back){
  state.challengesUi={back,tab:'daily',page:0};
  screen('challenges');
 }
+function drawXmasMissions(ui){
+ const progress=xmasProgress();
+ xmasMissions.forEach(({id,label,goal,amount},i)=>{
+  const y=190+i*106,value=int(progress.counts?.[id],goal);
+  const claimed=progress.claimed?.[id]===true;
+  card(65,y,1150,87,claimed?'#edf6e9':'#fffdf7','#d6b9a9',16);
+  star(112,y+43,18,claimed);
+  txt(label,160,y+26,25,palette.ink,900,'left',506);
+  box(160,y+56,320,10,'#eddddd',null,5);
+  if(value)box(160,y+56,320*value/goal,10,'#53927e',null,5);
+  txt(value+' / '+goal,500,y+60,20,palette.quiet,850);
+  txt(amount+' コイン',766,y+43,23,palette.ink,850);
+  txt(claimed?'受取済み':'営業終了時に自動受取',1185,y+43,21,palette.quiet,850,'right');
+ });
+ txt(hasXmasTitle()?'獲得称号  '+xmasTitle:'全3件達成で称号「'+xmasTitle+'」',
+  66,537,24,'#7d3950',900);
+ txt('12/16〜12/25　ソロの通常営業で集計',1207,638,20,palette.quiet,800,'right');
+ button('challenges-back','戻る',66,604,168,62,()=>screen(ui.back),'light',23);
+}
 function challenges(){
  backdrop();
- const ui=state.challengesUi,day=localChallengeDate(),daily=ui.tab==='daily',readonly=challengeReadOnly();
+ const ui=state.challengesUi,day=localChallengeDate(),readonly=challengeReadOnly();
+ const active=Boolean(xmasDaysLeft());
+ if(!active&&ui.tab==='xmas')ui.tab='achievements';
+ const daily=ui.tab==='daily';
+
  const rows=challengeRows(state.save,day,ui.tab);
  const pageSize=4,lastPage=Math.ceil(rows.length/pageSize)-1;
  card(39,18,1202,674,'#fff7ed','#d6ad9b',23);
  txt('チャレンジと実績',66,58,37,palette.ink,900);
  wallet(982,32);
  button('challenges-daily','本日のチャレンジ',66,102,283,64,()=>{ui.tab='daily';ui.page=0;},daily?'purple':'light',25);
- button('challenges-achievements','実績',365,102,199,64,()=>{ui.tab='achievements';ui.page=0;},daily?'light':'purple',25);
+ button('challenges-achievements','実績',365,102,199,64,()=>{ui.tab='achievements';ui.page=0;},ui.tab==='achievements'?'purple':'light',25);
+ if(active)button('challenges-xmas','クリスマス限定',580,102,260,64,()=>{ui.tab='xmas';ui.page=0;},ui.tab==='xmas'?'purple':'light',24);
+ if(ui.tab==='xmas'){drawXmasMissions(ui);return;}
+ if(!daily&&hasXmasTitle())txt('称号  '+xmasTitle,852,133,21,'#7d3950',900,'right');
  txt(daily?day.replaceAll('-',' / '):'達成 '+rows.filter(row=>row.value>=row.goal).length+' / '+rows.length,
   1208,133,23,palette.quiet,850,'right');
  rows.slice(ui.page*pageSize,(ui.page+1)*pageSize).forEach((row,i)=>{
@@ -4857,6 +4955,7 @@ function map(){
   }else lockArt(x+204,y+52);
  });
  if(state.mapNotice)darkLabel(348,100,584,18,state.mapNotice,16);
+ xmasBanner(951,683);
  const ready=cityCleared(state.city),best=state.save.endless[state.city];
  card(226,582,711,96,'#fff5e8','#d6ad9b',18);
  txt('耐久営業',250,609,22,'#69475e',900);
@@ -5177,7 +5276,12 @@ const operationGuides=[
   '「お知らせ」で今回の更新を確認。',
   '「アプデ一覧」で過去の更新を確認。',
   '新しい版はホーム・マップ・ロビーで自動更新。',
-  '営業中は通知のみ。結果画面を出ると更新。']}
+  '営業中は通知のみ。結果画面を出ると更新。']},
+ {id:'xmas2026',title:'クリスマス・限定イベント',open:()=>false,art:()=>person(285,425,{...cast[0],santaHat:true},{scale:2}),steps:[
+  '端末の日付で2026年12月16日〜25日に開催。',
+  'ホームで「季節の飾り」を切り替えられます。',
+  '限定ミッションはソロの通常営業の終了時に集計。',
+  '全3件達成の称号は開催終了後も実績で確認。']}
 ];
 function openManual(id){
  if(!['title','map','play','coopLobby','coopSelect'].includes(state.screen))return false;
@@ -5420,6 +5524,7 @@ function result(){
    927,533,19,'#845379',900,'center',550);
  }
  if(r.report)button('result-report','レポート',coopMode?594:558,606,188,72,()=>{state.showShiftReport=true;},'light',22);
+ if(r.xmasReward)txt('クリスマス限定報酬 ＋'+r.xmasReward+' コイン',927,358,20,'#7d3950',900,'center');
  const coopBonus=r.star3Bonus&&coopMode&&s.cfg.coopChallenge;
  txt('獲得コイン',927,389,21,palette.quiet,850,'center');coinAmount(r.payout,927,coopBonus?445:454);
  if(r.star3Bonus)txt('初回★3ボーナス ＋'+r.star3Bonus.toLocaleString(),927,coopBonus?483:492,23,'#935177',900,'center');
@@ -5719,8 +5824,11 @@ function preference(s,b,x,y){
   txt(t.icon+' '+t.name,x,y,12,t.color,850,'center');
  }
 }
+function xmasGuestLook(look,id){
+ return xmasDecorations&&id%2===0?{...look,santaHat:true}:look;
+}
 function drawActor(a,options={}){
- person(a.x,a.y,a.look,{face:a.face,step:a.step,walking:a.moving,...options});
+ person(a.x,a.y,options.male?a.look:xmasGuestLook(a.look,a.id),{face:a.face,step:a.step,walking:a.moving,...options});
 }
 function drawHost(s,h,seated=false,loungePose=null){
  const unsteady=h.stage==='wobbly'||h.stage==='drunk';
@@ -5758,7 +5866,7 @@ function rail(s){
   const y=143+i*(s.waiting.length>4?82:107),chosen=s.selection.guest===b.id||b.reserved;
   const height=s.waiting.length>4?77:92;
   card(29,y,203,height,chosen?'#f6d5e8':'#fffbf3',b.hime?'#bf8936':chosen?'#ae6492':'#e1cbc1',14);
-  person(60,y+28,b.look,{head:true,scale:.58});
+  person(60,y+28,xmasGuestLook(b.look,b.id),{head:true,scale:.58});
   if(b.hime)crown(59,y+10,.62);
   txt((b.hime?'姫 ':'')+b.name,87,y+20,18);preference(s,b,159,y+49);
   if(b.greeted&&!b.reserved)txt('出迎え済',217,y+21,16,palette.quiet,800,'right');
@@ -6041,7 +6149,7 @@ function drawServiceGuest(s,e,x,y,scale,guest){
  g.save();
  if(!guest)g.globalAlpha=.78*clamp((2-e.age)/.45);
  const appearance=!guest&&b.hime?himeLook(look):look;
- person(x,y-rise,appearance,{scale,face:b.face,seated:true});
+ person(x,y-rise,xmasGuestLook(appearance,e.guest),{scale,face:b.face,seated:true});
  g.translate(x,y-rise-57*scale);g.scale(scale*b.face*(appearance.build||1),scale);
  drawServiceFace(e.expression,appearance.skin);
  g.restore();
@@ -6745,7 +6853,7 @@ function waitingReception(s){
   if(!players.length&&reserved!==undefined)players.push(reserved);
   const color=players[0]===1?'#237960':'#94601e';
   box(gx-51,gy-30,102,43,b.reserved?'#fff0c8':'#fff6f3',b.reserved?color:'#cc9aab',8,b.reserved?3:1.5);
-  person(gx-27,gy+3,b.look,{scale:.38,face:b.face,seated:true});
+  person(gx-27,gy+3,xmasGuestLook(b.look,b.id),{scale:.38,face:b.face,seated:true});
   if(b.hime)crown(gx-11,gy-17,.39);
   txt(players.length&&s.coopPlayers?(players[0]+1)+'P':b.name,gx+18,gy-13,16,palette.ink,850,'center',56);
   const patience=b.patience/b.maxPatience;
@@ -6801,6 +6909,27 @@ function drawNewHime(s,x,y,width){
  txt('NEW 姫　'+entry.name,x+width/2,y+12,18,'#5c3b55',900,'center',width-16);
  return true;
 }
+// Counter gap between the shaker and the fridge, above the guest furniture.
+const xmasDisplayBounds=[490,104,43,72];
+function drawXmasDecorations(elapsed){
+ const [x,y,w,h]=xmasDisplayBounds;
+ g.save();g.beginPath();g.rect(x,y,w,h);g.clip();
+ const cx=x+w/2;
+ box(x,y,w,h,'#354759','#e6c594',8,2);
+ g.beginPath();g.moveTo(x+3,y+5);g.quadraticCurveTo(cx,y+23,x+w-3,y+5);
+ fillShape(null,'#74ab88',2.5);
+ for(let i=-2;i<=2;i++)ell(cx+i*8,y+14-i*i*1.6,2,2,i%2?'#f4a0a9':'#ffda88');
+ for(let i=0;i<7;i++)ell(x+4+i*17%(w-8),y+19+(i*11+elapsed/.35)%48,1.2,1.2,'#f5f8ef99');
+ box(cx-4,y+57,8,10,'#b68461',null,2);
+ for(let i=0;i<3;i++){
+  const base=y+40+i*9,r=10+i*4;
+  poly([[cx,base-18],[cx-r,base],[cx+r,base]],i%2?'#488a6b':'#3c795c','#9bc7a1',1);
+ }
+ star(cx,y+24,5);
+ for(const [dx,dy,color] of [[-5,42,'#ffda88'],[7,49,'#f4a0a9'],[-9,54,'#ffda88']])
+  ell(cx+dx,y+dy,2,2,color);
+ g.restore();
+}
 function userPlay(s){
  const {zones,action}=roomLayout(),{cfg:c}=s;
  userFloor(c.city);
@@ -6814,6 +6943,7 @@ function userPlay(s){
   }
  });
  fixtureArt(s);
+ if(xmasDecorations)drawXmasDecorations(s.elapsed);
  waitingReception(s);
  hostLounge(s);
  const next=s.tables[s.nominationTable];
@@ -7070,8 +7200,10 @@ function resize(){
  positionTransferInput();
 }
 addEventListener('resize',resize);resize();
+let xmasDecorations=false;
 function draw(){
  g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);g.lineJoin='round';g.lineCap='round';hits=[];
+ xmasDecorations=state.screen==='play'&&state.save.settings?.seasonalDecorations!==false&&Boolean(xmasDaysLeft());
  activeFeedback=state.screen==='play'?serviceEntries(state.shift):[];
  views[state.screen]();
  if(challengeToast&&challengeToast.until>Date.now()&&state.screen!=='play')
