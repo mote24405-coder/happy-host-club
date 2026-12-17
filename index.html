@@ -77,8 +77,9 @@
 <div id="update-status" hidden><span role="status" aria-live="polite"></span><button type="button" hidden>今すぐ更新</button></div>
 <script>
 'use strict';
-const APP_VERSION="2026.12.16.1";
+const APP_VERSION="2026.12.17.1";
 const UPDATE_NOTES=[
+ {text:'接客サウンドと振動を追加。提供・コンボ・シャンパンコール・会計・待ち時間などを音でお知らせ。設定で効果音の音量と振動を調整できます。'},
  {text:'12月16日〜25日はクリスマスイベント。店内装飾とサンタ帽の姫が登場し、通常営業の限定ミッションでコインと称号を獲得できます。'},
  {text:'営業レポートを追加。リザルトで売上の内訳・次の★まで・改善アドバイスを表示し、ステージごとの自己ベストを記録。'},
  {text:'姫図鑑を追加。来店した姫のタイプを記録し、なじみ度が上がるとチップボーナスとコイン報酬。'},
@@ -99,23 +100,24 @@ const HISTORY_CATEGORIES={
  fix:'✓ バグ修正'
 };
 const UPDATE_HISTORY=[
- {date:'2026-12-16',version:APP_VERSION,title:'クリスマス期間限定イベント',notes:[['feature',UPDATE_NOTES[0].text]]},
- {date:'2026-12-15',version:'2026.12.15.1',title:'営業レポート・自己ベスト',notes:[['feature',UPDATE_NOTES[1].text]]},
- {date:'2026-12-14',version:'2026.12.14.3',title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[2].text]]},
+ {date:'2026-12-17',version:APP_VERSION,title:'接客サウンドと振動',notes:[['feature',UPDATE_NOTES[0].text]]},
+ {date:'2026-12-16',version:'2026.12.16.1',title:'クリスマス期間限定イベント',notes:[['feature',UPDATE_NOTES[1].text]]},
+ {date:'2026-12-15',version:'2026.12.15.1',title:'営業レポート・自己ベスト',notes:[['feature',UPDATE_NOTES[2].text]]},
+ {date:'2026-12-14',version:'2026.12.14.3',title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[3].text]]},
  {date:'2026-12-14',version:'2026.12.14.2',title:'提供で★1クリア・注文バランス調整',notes:[
-  ['feature',UPDATE_NOTES[9].text],['balance',UPDATE_NOTES[10].text],['fix',UPDATE_NOTES[11].text]
+  ['feature',UPDATE_NOTES[10].text],['balance',UPDATE_NOTES[11].text],['fix',UPDATE_NOTES[12].text]
  ]},
  {date:'2026-12-14',version:'2026.12.14.1',title:'スマホのタップ操作改善',notes:[
-  ['ui',UPDATE_NOTES[8].text]
+  ['ui',UPDATE_NOTES[9].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.3',title:'協力プレイのホスト編成',notes:[
-  ['ui',UPDATE_NOTES[7].text]
+  ['ui',UPDATE_NOTES[8].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.2',title:'本日のチャレンジ・実績・泡月シオン',notes:[
+  ['feature',UPDATE_NOTES[7].text],
   ['feature',UPDATE_NOTES[6].text],
   ['feature',UPDATE_NOTES[5].text],
-  ['feature',UPDATE_NOTES[4].text],
-  ['balance',UPDATE_NOTES[3].text]
+  ['balance',UPDATE_NOTES[4].text]
  ]},
  {date:'2026-12-12',version:'2026.12.12.1',title:'ホスト育成・★3報酬・補助アイテム',notes:[
   ['feature','上位ホストの固有自動能力（ロール特化・Lv1〜3）。自動着席・自動ヘルプ・お酒の自動持参・ワンオペ。山本裕典は従来仕様のまま'],
@@ -1415,11 +1417,75 @@ function recordStar3District(save,c,first){
 }
 
 let audio,gesture=false,fade=0,hits=[];
-function beep(freq=500,duration=.075,delay=0){
- if(!audio||!state.save.sound)return;
- try{const o=audio.createOscillator(),v=audio.createGain(),at=audio.currentTime+delay;o.type='sine';o.frequency.value=freq;v.gain.setValueAtTime(.09,at);v.gain.exponentialRampToValueAtTime(.001,at+duration);o.connect(v).connect(audio.destination);o.start(at);o.stop(at+duration);}catch{}
+const defaultSoundVolume=75,maxSoundVoices=8;
+const soundVoices=new Set();
+let soundSettingsOpen=false;
+const soundVolume=()=>Number.isFinite(state.save.settings?.soundVolume)?
+ clamp(Math.round(state.save.settings.soundVolume),0,100):defaultSoundVolume;
+function beep(freq=500,duration=.075,delay=0,type='sine',level=1){
+ if(!audio||!state.save.sound||soundVoices.size>=maxSoundVoices)return;
+ const volume=soundVolume();
+ if(!volume)return;
+ let oscillator,gain,started=false,active=false;
+ const release=()=>{
+  if(!active)return;
+  active=false;soundVoices.delete(release);
+  try{oscillator.disconnect();gain.disconnect();}catch{}
+ };
+ try{
+  if(audio.state!=='running')return;
+  oscillator=audio.createOscillator();gain=audio.createGain();
+  const at=audio.currentTime+delay;
+  oscillator.type=type;oscillator.frequency.value=freq;
+  gain.gain.setValueAtTime(.12*volume/100*level,at);
+  gain.gain.exponentialRampToValueAtTime(.001,at+duration);
+  oscillator.connect(gain);gain.connect(audio.destination);
+  active=true;soundVoices.add(release);oscillator.onended=release;
+  oscillator.start(at);started=true;oscillator.stop(at+duration);
+ }catch{
+  if(started)try{oscillator.stop();}catch{}
+  if(active)release();
+  else try{oscillator?.disconnect();gain?.disconnect();}catch{}
+ }
+}
+const serviceSounds={
+ select:[[530,.06]],
+ take:[[830,.055,0,'triangle']],
+ serve:[[760,.085,0,'triangle'],[1015,.11,.045,'sine']],
+ call:[[523,.09,0,'triangle'],[659,.09,.075,'triangle'],[784,.1,.15,'triangle'],[1047,.15,.225,'triangle']],
+ checkout:[[1400,.05,0,'triangle'],[1850,.09,.035,'triangle'],[520,.065,.075,'sine']],
+ warning:[[370,.065,0,'sine',.45],[300,.07,.08,'sine',.45]],
+ clear:[[659,.1],[784,.1,.08],[1047,.17,.16]],
+ fail:[[410,.09],[275,.14,.07]]
+};
+const serviceVibrations={serve:14,combo:[12,20,14],call:[18,28,25],checkout:20,warning:10};
+function serviceCue(name,combo=1){
+ const pitch=name==='serve'?2**(Math.min(4,Math.max(0,combo-1))*2/12):1;
+ for(const [freq,...note] of serviceSounds[name])beep(freq*pitch,...note);
+ const vibration=serviceVibrations[name==='serve'&&combo>1?'combo':name];
+ if(vibration&&gesture&&state.save.settings?.vibration!==false){
+  try{globalThis.navigator?.vibrate?.(vibration);}catch{}
+ }
+}
+const warningHistory=new WeakMap();
+const newWarningHistory=()=>({guests:new Set(),last:-Infinity});
+function warnGuests(s,history){
+ if(!gesture)return;
+ const warn=(guest,danger)=>{
+  if(!guest||!danger||history.guests.has(guest.id))return;
+  history.guests.add(guest.id);
+  if(s.elapsed-history.last<2.5)return;
+  history.last=s.elapsed;serviceCue('warning');
+ };
+ for(const guest of s.waiting)warn(guest,!guest.reserved&&guest.patience/guest.maxPatience<=.25);
+ for(const t of s.tables)if(t.guest){
+  warn(t.guest,t.waitingHost?t.hostWaitLeft/t.hostWaitMax<=.25:
+   t.phase==='talk'&&(t.guest.satisfaction<=45||
+    t.guest.orders.some(o=>o.status==='open')&&timeLeft(s,t)<=3));
+ }
 }
 function screen(id){
+ soundSettingsOpen=false;
  if(state.screen==='transfer'&&id!=='transfer'){transferInput?.remove();transferInput=null;}
  if(id==='pre')state.easy=false;
  state.confirmPause=null;state.resumed=false;state.mapNotice=null;
@@ -2238,7 +2304,7 @@ function arrive(s){
  noteHimeArrival(s,b);
 }
 function loseGuest(s){
- s.lost++;s.stats.lost++;notify(s,'お客様がお帰りになりました');
+ serviceCue('fail');s.lost++;s.stats.lost++;notify(s,'お客様がお帰りになりました');
  if(s.cfg.endless)finishShift();
 }
 function readyHost(h){return h.state==='standby'&&h.stage!=='collapsed'&&!h.restUntil;}
@@ -2254,6 +2320,7 @@ function chooseHost(s,id){
  if(!readyHost(h)){notify(s,'このホストは接客の準備中です');return;}
  stopHostAuto(s,h,true);
  s.selectedHost=s.selectedHost===id?null:id;
+ serviceCue('select');
  notify(s,s.selectedHost===null?'ホストの選択を解除しました':h.name+'を選びました。ホスト待ちの卓か受付のお客様をタップ。');
 }
 function cancelAutoSeat(s,guest){
@@ -2281,6 +2348,7 @@ function reserveTable(s,t,auto=false){
  s.selection.guest=null;
  notify(s,'お客様を '+(t.id+1)+' 番卓へご案内します');
  enqueue(s,{kind:'seat',target:tableApproach(t),leg:'table',table:t,...(auto?{assistSeat:true}:{})});
+ if(!auto)serviceCue('select');
  const main=s.hosts[b.nominate];
  if(s.selectedHost!==null)reserveHost(s,t);
  else if((helpOpen(s.cfg)||t.autoSeat)&&main&&main.stage!=='collapsed'&&!main.restUntil){
@@ -2294,6 +2362,7 @@ function reserveHost(s,t){
  stopTableAutos(s,t,['seat','help']);
  if(t.hosts.length>=t.hostsNeeded){notify(s,'担当ホストが使用中');return;}
  h.manualAssignment=true;h.manualAt=s.elapsed;
+ serviceCue('select');
  assignHost(s,t,h);
 }
 function assignHost(s,t,h,automatic=false){
@@ -2473,7 +2542,7 @@ function addGlass(s,key,quality='direct',machine=null){
   if(s.coopPlayers)machine.carrier=s.activePlayer;
  }
  if(!(s.trayNotice?.detail&&s.trayNotice.until>s.elapsed))trayNotice(s,'トレイに追加');
- beep(820);
+ serviceCue('take');
 }
 function takeGlass(s,index,delivering=false){
  const [key]=s.tray.splice(index,1);s.discard=null;
@@ -2809,7 +2878,7 @@ function finishServing(s,t,o,quality,{wheel=false,cold=false}={}){
  if(TUNE.potHeat[o.key]&&quality==='perfect')s.stats.hotPerfect++;
  const bonus=awardHime(s,t);
  if(bonus)feedback.text=feedback.text.replace(/\+\d+$/, '+'+(o.price+bonus));
- beep(760);beep(920,.075,.08);
+ serviceCue('serve',s.comboState.count);
 }
 function callCandidates(s){
  return s.hosts.filter(h=>readyHost(h)&&s.selectedHost!==h.id).sort((a,b)=>a.drunk-b.drunk).slice(0,TUNE.callMinHosts);
@@ -2844,7 +2913,7 @@ function updateCalls(s,dt){
     if(call.hosts.length){
      Object.assign(call,{active:true,until:s.elapsed+TUNE.callSec});
      Object.assign(t.call,{phase:'active',until:call.until});
-     s.stats.calls++;
+     s.stats.calls++;serviceCue('call');
      for(const id of [...call.hosts]){
       const h=s.hosts[id];setDrunk(s,h,h.drunk+TUNE.callDrunk);
      }
@@ -3527,7 +3596,7 @@ function complete(s,j){
  const gold=s.cfg.satisfaction??TUNE.stars[Math.floor(s.cfg.rank/8)];
  const tier=b.orders.some(o=>o.status==='missed')?'bad':satisfaction>=gold?'great':
   satisfaction<gold-4?'bad':'normal';
- serviceFeedback(s,t,tier,'+'+coins,{departure:true});beep(920);
+ serviceFeedback(s,t,tier,'+'+coins,{departure:true});serviceCue('checkout');
  if(b.hime)s.stats.hime++;
  releaseHost(s,t);t.phase='dirty';t.guest=null;t.call=null;t.cork=null;
 }
@@ -3799,6 +3868,7 @@ function finishShift(){
  if(unlocked){state.justUnlocked=unlocked;state.unlockShownUntil=null;}
  state.result={assistUsed:!!s.assist?.used,endless:c.endless,served:s.served,servedItems:delivered,serveGoal:c.serveGoal,score,stars,payout:payout+xmasReward,...(xmasReward?{xmasReward}:{}),familiarity,newRecord,unlocked,report,personalBest,...(coopMode?{saved}:{})};
  screen('result');
+ if(!c.endless)serviceCue(stars?'clear':'fail');
  if(saved&&recordChallenges)notifyChallengeChanges(before,state.save,day);
  if(firstStar3&&saved&&!star3ReadOnly()){
   const result=state.result;
@@ -3896,6 +3966,11 @@ function update(s,dt){
    t.phase='checkout';
    effect(s,'会計できます',t.x,t.y-75);
   }
+ }
+ if(gesture){
+  let history=warningHistory.get(s);
+  if(!history)warningHistory.set(s,history=newWarningHistory());
+  warnGuests(s,history);
  }
  if(s.assist?.activated==='service')runAssistService(s);
  for(const t of s.tables)for(const o of t.guest?.orders??[])o.state=orderState(s,t,o);
@@ -4677,7 +4752,42 @@ function title(){
  button('how-to','遊び方',53,27,132,72,()=>openTutorial('title'));
  if(xmasDaysLeft())button('seasonal-decorations',state.save.settings?.seasonalDecorations===false?'季節の飾り OFF':'季節の飾り ON',
   1058,112,185,64,()=>void withProgressLock(toggleXmasDecorations),'light',18);
- button('sound',state.save.sound?'音あり':'音なし',1126,27,117,72,()=>{state.save.sound=!state.save.sound;store();beep();},'light',18);
+ button('sound',state.save.sound?'音あり':'音なし',1126,27,117,72,()=>{soundSettingsOpen=true;},'light',18);
+}
+function changeSoundSetting(name,value){
+ const save=state.save,settings=save.settings,sound=save.sound;
+ if(name==='sound')save.sound=value;
+ else save.settings={...settings,[name]:value};
+ if(!previewMode&&!coopGuestProfile){
+  const saved=coopMode?mergeCoopProgress(next=>{
+   if(name==='sound')next.sound=value;
+   else next.settings={...next.settings,[name]:value};
+  }):store();
+  if(!saved){
+   save.sound=sound;
+   if(settings===undefined)delete save.settings;
+   else save.settings=settings;
+  }
+ }
+ if(name!=='vibration')serviceCue('select');
+}
+function soundSettings(){
+ backdrop();
+ card(240,78,800,544,'#fff7ed','#d5a3b9',24);
+ txt('設定',300,142,42,palette.ink,900);
+ button('sound-close','戻る',842,108,142,66,()=>{soundSettingsOpen=false;},'purple',24);
+ const volume=soundVolume(),vibration=state.save.settings?.vibration!==false;
+ txt('効果音',300,234,32,palette.ink,900);
+ txt(volume+' / 100',979,234,28,palette.ink,850,'right');
+ box(320,308,640,9,'#e4cad9',null,4);
+ if(volume)box(320,308,640*volume/100,9,'#a35081',null,4);
+ ell(320+640*volume/100,312,16,16,'#a35081','#fff7ed',3);
+ hit('sound-volume',300,278,680,68,x=>changeSoundSetting('soundVolume',Math.round(clamp((x-320)/640)*100)));
+ txt('0',320,365,22,palette.quiet,800,'center');
+ txt('100',960,365,22,palette.quiet,800,'center');
+ button('sound-mute',state.save.sound?'音あり':'音なし',300,397,190,68,()=>changeSoundSetting('sound',!state.save.sound),'light',24);
+ txt('振動',300,535,32,palette.ink,900);
+ button('sound-vibration',vibration?'ON':'OFF',814,500,166,68,()=>changeSoundSetting('vibration',!vibration),vibration?'mint':'light',25);
 }
 function lockArt(x,y){
  rr(x-9,y-16,18,19,8);fillShape(null,'#ffdfaa',3);
@@ -5083,7 +5193,7 @@ const operationGuides=[
   '左右の待機ラウンジでホストを選ぶ。',
   '卓の「近くのホストを呼ぶ」でも案内できる。',
   '光る設備をタップするとオーナーが取りに行く。',
-  'トレイに載ったら、注文した卓へ提供。提供点数で★1。',
+  'トレイから注文した卓へ提供するとベル。提供点数で★1。',
   '会話後は卓をタップして会計、もう一度で片付け。']},
  {id:'bottles',title:'ボトル棚',art:s=>{
   stationSurface(145,392,282,34,'wood');
@@ -5276,7 +5386,8 @@ const operationGuides=[
   '「お知らせ」で今回の更新を確認。',
   '「アプデ一覧」で過去の更新を確認。',
   '新しい版はホーム・マップ・ロビーで自動更新。',
-  '営業中は通知のみ。結果画面を出ると更新。']},
+  '営業中は通知のみ。結果画面を出ると更新。',
+  'タイトルの音ボタン・協力の設定で音量と振動を調整。']},
  {id:'xmas2026',title:'クリスマス・限定イベント',open:()=>false,art:()=>person(285,425,{...cast[0],santaHat:true},{scale:2}),steps:[
   '端末の日付で2026年12月16日〜25日に開催。',
   'ホームで「季節の飾り」を切り替えられます。',
@@ -7205,6 +7316,7 @@ function draw(){
  g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);g.lineJoin='round';g.lineCap='round';hits=[];
  xmasDecorations=state.screen==='play'&&state.save.settings?.seasonalDecorations!==false&&Boolean(xmasDaysLeft());
  activeFeedback=state.screen==='play'?serviceEntries(state.shift):[];
+ if(soundSettingsOpen){soundSettings();return;}
  views[state.screen]();
  if(challengeToast&&challengeToast.until>Date.now()&&state.screen!=='play')
   darkLabel(365,state.screen==='challenges'?668:680,550,state.screen==='challenges'?22:34,challengeToast.text,18);
@@ -7273,12 +7385,23 @@ canvas.addEventListener('pointerdown',event=>{
  if(!gesture){
   gesture=true;
   try{window.screen.orientation?.lock?.('landscape')?.catch(()=>{});}catch{}
-  try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio)audio=new Audio();}catch{}
  }
- if(audio?.state==='suspended')audio.resume().catch(()=>{});
+ unlockSound();
  tapInput(...canvasPoint(event));
 });
-const progressControl=id=>/^(?:buy-|guide-(?:skip|next)$|tut-(?:skip|next)$|training-(?:buy|auto)$|roster-(?:confirm-yes|done)$|sound$|transfer-apply$|backup-restore$)/.test(id);
+canvas.addEventListener('pointerup',event=>{
+ if(gesture&&event.isPrimary&&event.pointerType==='touch'&&!portrait.matches)unlockSound();
+});
+function unlockSound(){
+ try{
+  if(!audio){
+   const Audio=window.AudioContext||window.webkitAudioContext;
+   if(Audio)audio=new Audio();
+  }
+  if(audio?.state==='suspended'||audio?.state==='interrupted')audio.resume()?.catch(()=>{});
+ }catch{}
+}
+const progressControl=id=>/^(?:buy-|guide-(?:skip|next)$|tut-(?:skip|next)$|training-(?:buy|auto)$|roster-(?:confirm-yes|done)$|sound-(?:volume|vibration|mute)$|transfer-apply$|backup-restore$)/.test(id);
 function tapInput(x,y){return tap(x,y,true);}
 const containsPoint=({x,y,w,h},px,py)=>px>=x&&px<x+w&&py>=y&&py<y+h;
 const timingHit=id=>/^(?:cork|lemon|call|wheel-stop)-/.test(id);
@@ -7321,7 +7444,8 @@ function tap(x,y,lockProgress=false,expectedId){
   }else if(lockProgress&&!coopIsGuest()&&progressControl(a.id)){
    const view=state.screen;
    void withProgressLock(()=>{if(state.screen===view)tap(x,y,false,a.id);});
-  }else a.fn();
+  }else if(a.id==='sound-volume')a.fn(x);
+  else a.fn();
   return true;
  }
  if(state.screen==='title'&&!readRun()){screen('map');return true;}
@@ -7586,7 +7710,8 @@ function coopSelect(){
  button('coop-notice','お知らせ',247,31,128,72,openUpdateNotice,'light',19);
  button('coop-history','アプデ一覧',386,31,126,72,openUpdateHistory,'light',19);
  if(state.mapNotice)txt(state.mapNotice,940,105,15,'#935177',900,'right',210);
- button('coop-home','ホームへ戻る',718,31,194,66,()=>requestCoopHome());
+ button('coop-sound','設定',718,31,86,66,()=>{soundSettingsOpen=true;},'light',19);
+ button('coop-home','ホームへ戻る',813,31,102,66,()=>requestCoopHome(),'light',15);
  button('coop-manual','説明書',924,31,132,66,()=>openManual(),'purple',22);
  button('coop-leave','部屋に戻る',1068,31,163,66,returnToCoopLobby,'light',21);
  districts.forEach(({name},i)=>{
@@ -7679,11 +7804,14 @@ function applyCoop(view){
  const localRewards=['star3Rewards','challenges'].includes(state.screen)&&meta.screen==='coopSelect'&&coopRound===meta.round;
  const newScreen=!localRewards&&(state.screen!==meta.screen||coopRound!==meta.round);
  if(newScreen&&!localManual)coopGuestPaused=false;
- // The host owns unlocks, lineup and shift configuration. Guest audio is local.
- const sound=state.save.sound;
- state.save=load({...progress,sound});
+ if(newScreen&&!localManual)soundSettingsOpen=false;
+ const {sound,settings}=state.save;
+ const previous=coopRound===meta.round?state.shift:null;
+ state.save=load({...progress,sound,settings});
  state.city=meta.city;state.stage=meta.stage;
  state.shift=meta.hasShift?resumeShift(shift,localCoopPlayer):null;
+ if(coopIsGuest()&&state.shift&&gesture)playGuestSounds(previous,state.shift,meta);
+
  if(meta.guide){
   const {cfg,ids,index}=meta.guide,{s}=guideStage(cfg);
   state.guide={s,pages:ids.map(id=>operationGuides.find(page=>page.id===id)),index};
@@ -7691,6 +7819,29 @@ function applyCoop(view){
  if(newScreen&&!localManual){state.manual=null;screen(meta.screen);}
  if(coopRound!==meta.round)state.showShiftReport=false;
  state.paused=meta.paused;state.result=meta.result;coopRound=meta.round;
+}
+// The guest receives the same state and visual effects as before. Compare
+// successive views locally so interpolation and repeated packets stay silent.
+function playGuestSounds(previous,s,meta){
+ const history=previous&&warningHistory.get(previous)||newWarningHistory();
+ warningHistory.set(s,history);
+ if(meta.screen==='result'&&state.screen!=='result'&&meta.result&&!meta.result.endless){
+  serviceCue(meta.result.stars?'clear':'fail');
+ }
+ if(!previous||meta.screen!=='play'||meta.paused||coopGuestPaused)return;
+ if(s.selectedHost!==null&&s.selectedHost!==previous.selectedHost)serviceCue('select');
+ if(s.tables.some((t,i)=>t.phase==='reserved'&&previous.tables[i].phase==='free'&&t.reservedBy===localCoopPlayer))
+  serviceCue('select');
+ if(s.trayIds.some(id=>!previous.trayIds.includes(id)))serviceCue('take');
+ if(s.stats.calls>previous.stats.calls)serviceCue('call');
+ const effectKey=e=>[e.at,e.table,e.guest,e.text].join('|');
+ const known=new Set(previous.effects.filter(e=>e.feedback).map(effectKey));
+ for(const e of s.effects){
+  if(!e.feedback||known.has(effectKey(e)))continue;
+  if(e.score)serviceCue('serve',1+Math.round((e.score.combo-1)/TUNE.comboStep));
+  else if(e.portrait)serviceCue(e.text==='お帰り'?'fail':'checkout');
+ }
+ warnGuests(s,history);
 }
 function dispatchCoop(player,intent){
  const s=state.shift;
@@ -7714,8 +7865,10 @@ function releaseCoopRoom(){
  return net;
 }
 function stopCoopMatch(){
+ soundSettingsOpen=false;
  state.shift=null;state.guide=null;state.manual=null;state.result=null;coopGuestPaused=false;
- if(audio&&audio.state!=='closed')audio.close().catch(()=>{});
+ for(const release of soundVoices)release();
+ try{if(audio&&audio.state!=='closed')audio.close()?.catch(()=>{});}catch{}
  audio=null;gesture=false;
  screen('coopLobby');
 }
