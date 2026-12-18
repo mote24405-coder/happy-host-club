@@ -77,8 +77,9 @@
 <div id="update-status" hidden><span role="status" aria-live="polite"></span><button type="button" hidden>今すぐ更新</button></div>
 <script>
 'use strict';
-const APP_VERSION="2026.12.17.1";
+const APP_VERSION="2026.12.18.1";
 const UPDATE_NOTES=[
+ {text:'盛り上がりゲージを追加。提供や満足会計で満タンになると10秒間フィーバー！ 提供・会計のコインが約25％増え、姫の我慢が長持ちします。'},
  {text:'接客サウンドと振動を追加。提供・コンボ・シャンパンコール・会計・待ち時間などを音でお知らせ。設定で効果音の音量と振動を調整できます。'},
  {text:'12月16日〜25日はクリスマスイベント。店内装飾とサンタ帽の姫が登場し、通常営業の限定ミッションでコインと称号を獲得できます。'},
  {text:'営業レポートを追加。リザルトで売上の内訳・次の★まで・改善アドバイスを表示し、ステージごとの自己ベストを記録。'},
@@ -100,24 +101,25 @@ const HISTORY_CATEGORIES={
  fix:'✓ バグ修正'
 };
 const UPDATE_HISTORY=[
- {date:'2026-12-17',version:APP_VERSION,title:'接客サウンドと振動',notes:[['feature',UPDATE_NOTES[0].text]]},
- {date:'2026-12-16',version:'2026.12.16.1',title:'クリスマス期間限定イベント',notes:[['feature',UPDATE_NOTES[1].text]]},
- {date:'2026-12-15',version:'2026.12.15.1',title:'営業レポート・自己ベスト',notes:[['feature',UPDATE_NOTES[2].text]]},
- {date:'2026-12-14',version:'2026.12.14.3',title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[3].text]]},
+ {date:'2026-12-18',version:APP_VERSION,title:'盛り上がりゲージとフィーバー',notes:[['feature',UPDATE_NOTES[0].text]]},
+ {date:'2026-12-17',version:'2026.12.17.1',title:'接客サウンドと振動',notes:[['feature',UPDATE_NOTES[1].text]]},
+ {date:'2026-12-16',version:'2026.12.16.1',title:'クリスマス期間限定イベント',notes:[['feature',UPDATE_NOTES[2].text]]},
+ {date:'2026-12-15',version:'2026.12.15.1',title:'営業レポート・自己ベスト',notes:[['feature',UPDATE_NOTES[3].text]]},
+ {date:'2026-12-14',version:'2026.12.14.3',title:'姫図鑑・常連の姫',notes:[['feature',UPDATE_NOTES[4].text]]},
  {date:'2026-12-14',version:'2026.12.14.2',title:'提供で★1クリア・注文バランス調整',notes:[
-  ['feature',UPDATE_NOTES[10].text],['balance',UPDATE_NOTES[11].text],['fix',UPDATE_NOTES[12].text]
+  ['feature',UPDATE_NOTES[11].text],['balance',UPDATE_NOTES[12].text],['fix',UPDATE_NOTES[13].text]
  ]},
  {date:'2026-12-14',version:'2026.12.14.1',title:'スマホのタップ操作改善',notes:[
-  ['ui',UPDATE_NOTES[9].text]
+  ['ui',UPDATE_NOTES[10].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.3',title:'協力プレイのホスト編成',notes:[
-  ['ui',UPDATE_NOTES[8].text]
+  ['ui',UPDATE_NOTES[9].text]
  ]},
  {date:'2026-12-13',version:'2026.12.13.2',title:'本日のチャレンジ・実績・泡月シオン',notes:[
+  ['feature',UPDATE_NOTES[8].text],
   ['feature',UPDATE_NOTES[7].text],
   ['feature',UPDATE_NOTES[6].text],
-  ['feature',UPDATE_NOTES[5].text],
-  ['balance',UPDATE_NOTES[4].text]
+  ['balance',UPDATE_NOTES[5].text]
  ]},
  {date:'2026-12-12',version:'2026.12.12.1',title:'ホスト育成・★3報酬・補助アイテム',notes:[
   ['feature','上位ホストの固有自動能力（ロール特化・Lv1〜3）。自動着席・自動ヘルプ・お酒の自動持参・ワンオペ。山本裕典は従来仕様のまま'],
@@ -2015,7 +2017,7 @@ function beginShift(cfg,upgrades=startingUpgrades(),tableCount=forcedTables??cfg
   absentHost:pool.find(h=>h.home===cfg.city&&!picked.includes(h))??pool.find(h=>!picked.includes(h)),
   layout:layoutName,...(layoutName==='U'?{verticalReception:true}:{}),assist,ingredient:null,waiting:[],tray:[],trayQuality:[],trayAt:[],trayIds:[],nextItemId:0,...shiftEquipment(cfg,shop),
   rackExpired:[],preview:null,wasteCost:0,quality:{fresh:0,direct:0,warm:0,good:0,perfect:0},
-  stats:newStats(),reportTotals:newReportTotals(),comboState:newCombo(),callState:newCall(),
+  stats:newStats(),fever:newFever(),reportTotals:newReportTotals(),comboState:newCombo(),callState:newCall(),
   staff:makeStaff(cfg,shop),trayCapacity:2+upgrades.host.tray,selectedHost:null,selection:{guest:null},escort:null,
   intro:cfg.tutorial?{title:cfg.tutorial[0],text:cfg.tutorial[1],until:6}:null,
   elapsed:0,nextSnapshot:TUNE.runSaveInterval,nextArrival:0,arrived:0,served:0,lost:0,sales:0,satisfied:0,effects:[],notice:null,
@@ -2304,6 +2306,7 @@ function arrive(s){
  noteHimeArrival(s,b);
 }
 function loseGuest(s){
+ changeExcitement(s,-24);
  serviceCue('fail');s.lost++;s.stats.lost++;notify(s,'お客様がお帰りになりました');
  if(s.cfg.endless)finishShift();
 }
@@ -2652,6 +2655,24 @@ function updatePots(s){
 }
 const newStats=()=>({preparedAhead:0,maxCombo:0,calls:0,corks:{perfect:0,good:0,miss:0,late:0},wheels:0,wheelPerfect:0,
  hotPerfect:0,bottles:0,coldBottles:0,hime:0,lost:0,missed:0});
+const feverDuration=10,feverLimit=2;
+const newFever=()=>({gauge:0,count:0,until:0,coins:0});
+const feverActive=s=>s.elapsed<(s.fever?.until??0);
+function changeExcitement(s,amount,playCue=true){
+ const fever=s.fever??=newFever();
+ if(feverActive(s)||fever.count>=feverLimit)return;
+ fever.gauge=clamp(fever.gauge+amount,0,100);
+ if(fever.gauge<100)return;
+ fever.gauge=0;
+ fever.count++;
+ fever.until=s.elapsed+feverDuration;
+ if(playCue)serviceCue('serve',5);
+}
+function feverCoins(s,coins){
+ const bonus=feverActive(s)?Math.round(coins*.25):0;
+ if(bonus)s.fever.coins+=bonus;
+ return coins+bonus;
+}
 const newCombo=()=>({count:0,mult:1,until:0});
 const newCall=()=>({active:false,until:0,hosts:[],table:null});
 const machineGroups=s=>[s.coolers,s.mixers,s.kitchen,s.wheels];
@@ -2842,7 +2863,8 @@ function scoreServe(s,t,o,quality){
  report.host+=o.price-withCall;
  if(!early)report.late++;
  const tier=quality==='warm'||!early?'bad':quality==='perfect'||ratio>=.75?'great':'normal';
- serviceFeedback(s,t,tier,(!early?'遅れ ':quality==='warm'?'品質低下 ':'')+'+'+o.price,{score:{base,early,combo:combo.mult,call,hostMult}});
+ serviceFeedback(s,t,tier,(!early?'遅れ ':quality==='warm'?'品質低下 ':'')+'+'+feverCoins(s,o.price),{score:{base,early,combo:combo.mult,call,hostMult}});
+ changeExcitement(s,12+Math.round(8*ratio)+Math.min(3,combo.count-1)*3,false);
  return true;
 }
 function drinkGain(s,t,gain){
@@ -2866,6 +2888,7 @@ function awardHime(s,t){
  return TUNE.hime.bonus;
 }
 function finishServing(s,t,o,quality,{wheel=false,cold=false}={}){
+ const previousFeverCount=s.fever?.count??0;
  if(!o||!scoreServe(s,t,o,quality))return;
  const feedback=s.effects.at(-1);
  s.quality[quality]++;
@@ -2877,8 +2900,8 @@ function finishServing(s,t,o,quality,{wheel=false,cold=false}={}){
  if(o.key==='b'){s.stats.bottles++;if(cold)s.stats.coldBottles++;}
  if(TUNE.potHeat[o.key]&&quality==='perfect')s.stats.hotPerfect++;
  const bonus=awardHime(s,t);
- if(bonus)feedback.text=feedback.text.replace(/\+\d+$/, '+'+(o.price+bonus));
- serviceCue('serve',s.comboState.count);
+ if(bonus)feedback.text=feedback.text.replace(/\+(\d+)$/, (_,coins)=>'+'+(Number(coins)+bonus));
+ serviceCue('serve',(s.fever?.count??0)>previousFeverCount?5:s.comboState.count);
 }
 function callCandidates(s){
  return s.hosts.filter(h=>readyHost(h)&&s.selectedHost!==h.id).sort((a,b)=>a.drunk-b.drunk).slice(0,TUNE.callMinHosts);
@@ -2913,7 +2936,7 @@ function updateCalls(s,dt){
     if(call.hosts.length){
      Object.assign(call,{active:true,until:s.elapsed+TUNE.callSec});
      Object.assign(t.call,{phase:'active',until:call.until});
-     s.stats.calls++;serviceCue('call');
+     s.stats.calls++;serviceCue('call');changeExcitement(s,26);
      for(const id of [...call.hosts]){
       const h=s.hosts[id];setDrunk(s,h,h.drunk+TUNE.callDrunk);
      }
@@ -3596,7 +3619,8 @@ function complete(s,j){
  const gold=s.cfg.satisfaction??TUNE.stars[Math.floor(s.cfg.rank/8)];
  const tier=b.orders.some(o=>o.status==='missed')?'bad':satisfaction>=gold?'great':
   satisfaction<gold-4?'bad':'normal';
- serviceFeedback(s,t,tier,'+'+coins,{departure:true});serviceCue('checkout');
+ serviceFeedback(s,t,tier,'+'+feverCoins(s,coins),{departure:true});serviceCue('checkout');
+ if(tier==='great')changeExcitement(s,16);
  if(b.hime)s.stats.hime++;
  releaseHost(s,t);t.phase='dirty';t.guest=null;t.call=null;t.cork=null;
 }
@@ -3766,6 +3790,7 @@ function shiftAdvice(s){
 function shiftReport(s,rating){
  const {base,early,combo,call,host,vip,late}=s.reportTotals??newReportTotals();
  return {rating,sales:s.sales,base,early,combo,call,host,vip,late,
+  feverCount:s.fever?.count??0,feverCoins:s.fever?.coins??0,
   previousSales:s.sales-base-early-combo-call-host-vip,served:s.served,delivered:servedItems(s),
   lost:s.lost,warm:s.quality.warm,missed:s.stats.missed,maxCombo:s.stats.maxCombo,advice:shiftAdvice(s)};
 }
@@ -3817,7 +3842,7 @@ function finishShift(){
  const report=shiftReport(s,rating);
  const personalBest=recordPersonalBest(state.save,s,score);
  const familiarity=recordHimeShift(s);
- const payout=coopMode&&!c.endless&&!stars?0:score+stars*25+familiarity.reward+familiarity.tips;
+ const payout=coopMode&&!c.endless&&!stars?0:score+(s.fever?.coins??0)+stars*25+familiarity.reward+familiarity.tips;
  let firstStar3=!c.endless&&stars===3&&state.save.clear[c.city][c.stage]!==3;
  let newRecord=false,saved=true;
  const recordChallenges=!challengeReadOnly()&&Boolean(delivered||s.served||s.stats.maxCombo||s.stats.calls||s.stats.vipSatisfied);
@@ -3882,6 +3907,7 @@ function update(s,dt){
  if(state.screen!=='play'||state.paused||s.finishingPending||portrait.matches||!coopMode&&document.hidden)return;
  s.elapsed+=dt;
  const frozen=assistActive(s,'towel');
+ const patienceRate=feverActive(s)?.9:1;
  if(s.intro&&s.elapsed>=s.intro.until)s.intro=null;
  if(!s.cfg.endless&&s.elapsed>=s.cfg.time){finishShift();return;}
  for(const h of s.hosts){
@@ -3901,7 +3927,10 @@ function update(s,dt){
    const rate=b.group&&index<waitingLimit?facilityEffect(s,'lounge')/100:0;
    const saved=Math.min(dt*rate,Math.max(0,4-(b.loungeSaved??0)));
    if(saved)b.loungeSaved=(b.loungeSaved??0)+saved;
-   b.patience-=dt-saved;
+   b.patience-=(dt-saved)*patienceRate;
+   if(b.patience<=b.maxPatience*.25&&!b.excitementPenalty){
+    b.excitementPenalty=true;changeExcitement(s,-12);
+   }
   }
   if(b.patience<=0){
    serviceFeedback(s,null,'bad','お帰り',{guest:b,departure:true});
@@ -3927,7 +3956,10 @@ function update(s,dt){
     const h=t.host;
     const relief=h?.manualAssignment&&hasSkill(h,2)&&minorWait.includes(h.hid)&&
      s.elapsed-h.manualAt<8?.15:0;
-    t.hostWaitLeft=Math.max(0,t.hostWaitLeft-dt*(1-relief));
+    t.hostWaitLeft=Math.max(0,t.hostWaitLeft-dt*(1-relief)*patienceRate);
+    if(t.hostWaitLeft<=t.hostWaitMax*.25&&!t.guest.excitementPenalty){
+     t.guest.excitementPenalty=true;changeExcitement(s,-12);
+    }
    }
    if(!t.hostWaitLeft){
     serviceFeedback(s,t,'bad','お帰り',{departure:true});
@@ -3949,6 +3981,7 @@ function update(s,dt){
     if(frozen||relief)o.frozenWait=(o.frozenWait??0)+dt*(frozen?1:relief);
     const total=clamp((s.elapsed-o.openedAt-(o.frozenWait??0)-penalty.grace)*penalty.rate,0,penalty.cap);
     if(total>0&&!o.waitCost)serviceFeedback(s,t,'bad','お待たせ');
+    if(total>=penalty.cap*.5&&(o.waitCost??0)<penalty.cap*.5)changeExcitement(s,-12);
     b.satisfaction-=total-(o.waitCost??0);o.waitCost=total;
    }
   });
@@ -5194,7 +5227,8 @@ const operationGuides=[
   '卓の「近くのホストを呼ぶ」でも案内できる。',
   '光る設備をタップするとオーナーが取りに行く。',
   'トレイから注文した卓へ提供するとベル。提供点数で★1。',
-  '会話後は卓をタップして会計、もう一度で片付け。']},
+  '会話後は卓をタップして会計、もう一度で片付け。',
+  '提供・満足会計で盛り上がりが満タンになると、10秒間コイン増。']},
  {id:'bottles',title:'ボトル棚',art:s=>{
   stationSurface(145,392,282,34,'wood');
   for(const [i,key] of [...'qcwyv'].entries()){
@@ -5378,7 +5412,7 @@ const operationGuides=[
   '1 / 3 / 6 / 10 / 15回でLvアップ。各Lvで50コイン。',
   'Lv2から会計チップ＋2％×Lv。獲得コインに加算。']},
  {id:'stage-report',title:'営業レポート・自己ベスト',open:s=>!s.cfg.city&&!s.cfg.stage&&!s.cfg.endless,art:()=>star(285,380,65),steps:[
-  'リザルトの「レポート」で売上の内訳と改善アドバイスを確認。',
+  'リザルトの「レポート」で売上の内訳とフィーバー回数を確認。',
   '次の★に必要な会計数や満足度などを確認できる。',
   'ソロの通常営業ではスコア・会計数・コンボの自己ベストを記録。',
   '前回との差はリザルト、自己ベストは営業前の画面で確認。']},
@@ -5585,6 +5619,7 @@ function drawShiftReport(r){
  txt('会計 '+report.served+' 組　／　提供 '+report.delivered+' 点',88,470,23);
  txt('お帰り '+report.lost+' 組　遅れ '+report.late+' 件　品質低下 '+report.warm+' 件',88,505,19);
  txt('未提供 '+report.missed+' 件　／　最高コンボ '+report.maxCombo,88,536,19);
+ txt('フィーバー '+(report.feverCount??0)+' 回　／　追加コイン ＋'+(report.feverCoins??0),58,582,20,palette.ink,850);
  const {stars,gaps,maximum}=report.rating;
  txt(r.endless?'耐久営業':stars===3?'★3達成！':'次の★まで',662,181,27);
  let y=224;
@@ -6149,7 +6184,7 @@ function stageHud(s){
  if(call.active)darkLabel(510,37,306,27,'シャンパンコール ×'+TUNE.callMult+'　残り '+Math.max(0,call.until-s.elapsed).toFixed(1)+' 秒',18);
  if(s.cfg.goals.length){
   const goals=s.cfg.goals.map(([key,n,label])=>label+' '+(key==='noLost'?s.lost:s.stats[key])+'/'+n);
-  txt('★３　'+goals.join('　'),828,55,18,'#ffd88c',850,'left',266);
+  txt('★３　'+goals.join('　'),828,55,18,'#ffd88c',850,'left',146);
  }
 }
 function userPatience(s,t){
@@ -7041,9 +7076,22 @@ function drawXmasDecorations(elapsed){
   ell(cx+dx,y+dy,2,2,color);
  g.restore();
 }
+function feverLighting(s){
+ if(feverActive(s))box(0,72,W,250,grad(0,72,0,322,'#ae46f068','#ed7ee000'),null,0);
+}
+function feverHud(s){
+ const {gauge:charge=0,count=0,until=0}=s.fever??{};
+ const active=feverActive(s),x=982;
+ const title=active?'FEVER '+Math.ceil(until-s.elapsed)+'秒':'盛り上がり';
+ box(x,7,108,56,active?'#822c73':'#39273e',active?'#ffd58a':'#a179a4',9);
+ txt(title,x+54,25,17,active?'#ffe69b':'#fff1e3',900,'center',98);
+ gauge(x+9,44,90,8,active?(until-s.elapsed)/feverDuration:charge/100,active?'#ffcf64':'#f38ac7');
+ if(!active&&count>=feverLimit)txt('発動済み',x+54,49,12,'#dac4dc',850,'center');
+}
 function userPlay(s){
  const {zones,action}=roomLayout(),{cfg:c}=s;
  userFloor(c.city);
+ feverLighting(s);
  eachPlayer(s,()=>{
   const o=s.owner;
   if(o.job?.target&&o.moving){
@@ -7101,22 +7149,23 @@ function userPlay(s){
  txt(c.endless?'耐久 '+Math.floor(s.elapsed)+'秒':'残り '+Math.ceil(c.time-s.elapsed)+'秒',367,25,24,'#ffdf8e',900);
  txt('接客 '+used+'/'+s.tables.length+'卓',543,25,24,'#fff5e5',900);
  icon('coin',728,25,24);
- txt(s.sales.toLocaleString()+(c.coopChallenge&&c.salesTarget?' / '+c.salesTarget.toLocaleString():''),749,25,24,'#fff5e5',900,'left',c.coopChallenge?232:undefined);
- if(c.coopChallenge&&c.salesTarget)txt('★2/3 満足 '+(c.satisfaction-4)+'/'+c.satisfaction,1122,25,19,'#ffdf8e',900,'right',158);
- else txt(s.comboState.count+' コンボ',925,25,24,'#ffdf8e',900);
+ txt(s.sales.toLocaleString()+(c.coopChallenge&&c.salesTarget?' / '+c.salesTarget.toLocaleString():''),749,25,24,'#fff5e5',900,'left',c.coopChallenge?122:110);
+ if(c.coopChallenge&&c.salesTarget)txt('★2/3 満足 '+(c.satisfaction-4)+'/'+c.satisfaction,975,25,17,'#ffdf8e',900,'right',97);
+ else txt(s.comboState.count+' コンボ',869,25,20,'#ffdf8e',900,'left',103);
  const goals=c.goals.map(([key,n,label])=>label+' '+(s.stats[key]??0)+'/'+n).join('　');
  const notice=s.trayNotice?.until>s.elapsed?[s.trayNotice.text,s.trayNotice.detail].filter(Boolean).join('　'):null;
  const message=(s.notice?.until>s.elapsed?s.notice.text:null)??s.intro?.text??notice;
  txt(c.endless?'会計 '+s.served+'組':serveProgress(s),18,55,18,'#fff5e5',850);
  if(!drawNewHime(s,179,43,230)&&message)txt(message,179,55,18,'#fff5e5',850,'left',s.preview||s.assist?.passive?240:485);
  if(s.preview||s.assist?.passive)txt([s.preview?arrivalForecast(s):null,s.assist?.passive?.item==='shoes'?'移動 ＋25％':null].filter(Boolean).join('　'),424,55,17,'#ffdf8e',850,'left',245);
- if(s.callState.active)txt('シャンパンコール ×'+TUNE.callMult,1122,55,18,'#ffdf8e',850,'right');
+ if(s.callState.active)txt('シャンパンコール ×'+TUNE.callMult,975,55,18,'#ffdf8e',850,'right',305);
  else if(c.doubleBottle){
   const double=s.tables.some(t=>t.guest?.orders.filter(o=>o.key==='b'&&o.status==='open').length===2);
   const wave=s.waveUntil>s.elapsed;
-  txt([double?'VIP ダブルボトル':null,wave?'来店ウェーブ':null].filter(Boolean).join('　')||'★３　'+goals,1122,55,18,'#ffdf8e',850,'right',445);
- }else if(goals)txt('★３　'+goals,1122,55,18,'#ffdf8e',850,'right',445);
+  txt([double?'VIP ダブルボトル':null,wave?'来店ウェーブ':null].filter(Boolean).join('　')||'★３　'+goals,975,55,18,'#ffdf8e',850,'right',305);
+ }else if(goals)txt('★３　'+goals,975,55,18,'#ffdf8e',850,'right',305);
 
+ feverHud(s);
  const assist=s.assist,assistControl=roomLayout().assistControl;
  if(assist?.consumable){
   const item=assist.consumable.item,allowed=!coopIsGuest()&&!(item==='ticket'&&c.endless);
@@ -7146,6 +7195,7 @@ function play(){
  const s=state.shift,c=s.cfg,o=s.owner,{tableGroups,hallHit}=roomLayout();
  if(tableGroups){userPlay(s);return;}
  lounge(s);
+ feverLighting(s);
  rail(s);barArt(s);fixtureArt(s);
  txt('入口',282,285,18,palette.ink,900,'center');
  hostLounge(s);
@@ -7249,15 +7299,16 @@ function play(){
  icon('coin',431,49,21);txt(s.sales,449,49,19,'#ffd88c',850);
  stageHud(s);
  const message=s.notice?.until>s.elapsed&&!s.notice.tray?s.notice.text:s.intro?.text;
- if(!drawNewHime(s,828,7,230)&&message){
+ if(!drawNewHime(s,828,7,146)&&message){
   g.font='850 16px system-ui,sans-serif';
   const lines=[''];
   for(const char of message){
    const index=lines.length-1,next=lines[index]+char;
-   if(g.measureText(next).width>266)lines.push(char);else lines[index]=next;
+   if(g.measureText(next).width>146)lines.push(char);else lines[index]=next;
   }
-  lines.forEach((line,i)=>txt(line,828,20+(i-(lines.length-1)/2)*17,16,'#fff1e3',850));
+  lines.slice(0,2).forEach((line,i)=>txt(line,828,13+i*17,16,'#fff1e3',850,'left',146));
  }
+ feverHud(s);
  button('pause','一時停止',1101,0,151,72,()=>{state.paused=true;snapshotRun();},'light',20);
  drawServicePopups([...ribbons,...overlays]);
  if(state.paused)pauseMenu(s);
@@ -7833,6 +7884,7 @@ function playGuestSounds(previous,s,meta){
  if(s.tables.some((t,i)=>t.phase==='reserved'&&previous.tables[i].phase==='free'&&t.reservedBy===localCoopPlayer))
   serviceCue('select');
  if(s.trayIds.some(id=>!previous.trayIds.includes(id)))serviceCue('take');
+ if((s.fever?.count??0)>(previous.fever?.count??0)&&feverActive(s))serviceCue('serve',5);
  if(s.stats.calls>previous.stats.calls)serviceCue('call');
  const effectKey=e=>[e.at,e.table,e.guest,e.text].join('|');
  const known=new Set(previous.effects.filter(e=>e.feedback).map(effectKey));
